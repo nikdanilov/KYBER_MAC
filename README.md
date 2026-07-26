@@ -1,4 +1,4 @@
-> **⚠️ CRITICAL — DO NOT USE THIS VERSION.** A bug can seize your droid's drive motor during gesture-heavy use (emotional reactions, Expressive/Hotel/Pet modes). **Stop running gestures until you've updated.** A fixed release is coming shortly. If your droid's drive motor is struggling or seized, stop using it and have the motor checked before running gestures again.
+⚠️ A bug in the gestures was found in v0.87.0 and all earlier versions — please don't use them for now. These builds have been pulled while a fix is tested; v0.87.1 will be posted shortly.
 
 # KYBER (Windows Edition)
 
