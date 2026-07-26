@@ -1,3 +1,5 @@
+> **⚠️ CRITICAL — DO NOT USE THIS VERSION.** A bug can seize your droid's drive motor during gesture-heavy use (emotional reactions, Expressive/Hotel/Pet modes). **Stop running gestures until you've updated.** A fixed release is coming shortly. If your droid's drive motor is struggling or seized, stop using it and have the motor checked before running gestures again.
+
 # KYBER (Windows Edition)
 
 **K**inetic **Y**ammering and **B**ehavioral **E**ngine **R**outines. A local, fully offline conversational AI brain for Galaxy's Edge Droid Depot droids, running on Windows.
