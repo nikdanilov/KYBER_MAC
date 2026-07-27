@@ -53,3 +53,9 @@ Desktop.ini
 .idea/
 *.swp
 *.log
+
+# --- Per-user runtime data (never in the repo) ---
+droid_photo.*
+
+# --- Internal dev docs (local only, never in the repo) ---
+DEVLOG.md

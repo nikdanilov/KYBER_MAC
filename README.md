@@ -1,5 +1,3 @@
-> **⚠️ CRITICAL — DO NOT USE THIS VERSION.** A bug can seize your droid's drive motor during gesture-heavy use (emotional reactions, Expressive/Hotel/Pet modes). **Stop running gestures until you've updated.** A fixed release is coming shortly. If your droid's drive motor is struggling or seized, stop using it and have the motor checked before running gestures again.
-
 # KYBER (Windows Edition)
 
 **K**inetic **Y**ammering and **B**ehavioral **E**ngine **R**outines. A local, fully offline conversational AI brain for Galaxy's Edge Droid Depot droids, running on Windows.
@@ -8,7 +6,7 @@ KYBER turns your Droid Depot droid into a voice-driven companion: it listens, ta
 
 This is a hobbyist build for the *Star Wars* fan/maker community. It's free, and it's meant to stay that way (see [License](#license)).
 
-> ⚠️ **Beta (v0.87.0).** The Windows edition is a fresh port, now in beta testing. It runs end to end, but you may hit rough edges, so bug reports are welcome (see [Feedback & bugs](#feedback--bugs)).
+> ⚠️ **Beta (v0.87.1).** The Windows edition is a fresh port, now in beta testing. It runs end to end, but you may hit rough edges, so bug reports are welcome (see [Feedback & bugs](#feedback--bugs)).
 
 ---
 
@@ -16,6 +14,7 @@ This is a hobbyist build for the *Star Wars* fan/maker community. It's free, and
 
 - **Real conversation:** a persistent voice pipeline (wake-free listening, voice-activity detection, local speech-to-text, and a local LLM that produces both the reply and a live emotion read) drives everything else.
 - **Com Uplink:** a live read on what your droid is hearing and feeling. A quiet dock sits at the bottom of every screen showing its current mood; tap it and it opens into a running log of what the droid *heard* (your words) and what it *said back* (an emoji reaction).
+- **Your droid's own face:** its avatar is a photo of *your* actual droid — paint, mods, and all — instead of generic art. Set the photo (and rename the droid, or swap its personality and sound profile) from the redesigned **Droid Identity** page on the Mainframe.
 - **A personality you control:** five trait sliders (brave, curious, sassy, playful, sensitive) shape how your droid talks, independent of which sound bank it plays from.
 - **Built-in character personalities:** ready-to-use profiles for **R2-D2, BB-8, Chopper, and BD-1**, tuned to match each character, plus five blank neutral slots you can build out yourself.
 - **Custom moods:** beyond the built-in emotions, invent your own moods (a name and an emoji), map sounds to them, and the droid will learn to feel them — tell it *"I'm feeling holly jolly"* and it'll play whatever you tagged to that mood. Groundwork for seasonal and themed sound profiles.

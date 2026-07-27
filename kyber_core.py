@@ -275,7 +275,7 @@ def _drain_audio_backlog() -> int:
 
 def _resolve_wasapi_input_device():
     """Same fix, same reasoning, as kyber_config_server.py's own copy of
-    this function -- confirmed via a real log from Kalvin's machine: with
+    this function -- confirmed via a real log from the owner's machine: with
     no explicit device, sd.InputStream() resolves to the legacy MME host
     API, and MME's mapping for this Bluetooth Hands-Free headset goes
     stale ("no driver installed", MME error 6) after a couple of on/off
@@ -1143,6 +1143,20 @@ def _stamp_mic_gate(trailing_extra: float = 0.0):
     _mic_gate_until = max(_mic_gate_until, candidate)
 
 
+# --- Inertia safety (motor-seize fix) --------------------------------------------------
+# A ball/wheeled droid KEEPS ROLLING after its speed is set to 0. Firing a reverse or a
+# spin while it's still coasting forces the motor to FIGHT that momentum -- a stall load
+# that draws huge current and can SEIZE the motor. Fix: after EVERY gesture leg we stop and
+# hold for a fixed settle, so friction brings the droid fully to rest before the next leg
+# starts and no move ever fights momentum. Applied once in drive_leg/drive_hold (the leg
+# primitives every gesture funnels through), so it covers all chassis and all gestures.
+# One tunable knob, no per-gesture pauses to hand-place, and no shared cross-gesture state
+# to race on. (Earlier design gated only on direction changes via module globals + an extra
+# confirmed stop_motors -- that stacked BLE round-trips on tight gestures and choked them;
+# this uniform per-leg settle is simpler and doesn't.)
+_SETTLE_SECONDS = 0.8      # dead-stop hold after every gesture leg (tunable -- dial down)
+
+
 async def _scaled_hold(mc, dir0: int, dir1: int, speed0: int, speed1: int, duration: float, scale: float):
     """Lowest-level motor-leg primitive -- send both motor commands
     concurrently (not sequentially) and hold for duration * scale *
@@ -1181,15 +1195,20 @@ async def drive_leg(mc, dir0: int, dir1: int, speed0: int, speed1: int, duration
         await _scaled_hold(mc, dir0, dir1, speed0, speed1, duration, scale)
     finally:
         await stop_motors(mc)
+        await asyncio.sleep(_SETTLE_SECONDS)   # inertia settle -- full rest between every leg
 
 
 async def drive_hold(mc, dir0: int, dir1: int, speed0: int, speed1: int, duration: float):
-    """Same as drive_leg but doesn't stop afterward -- for continuous
-    multi-phase sequences (Pet) where the next phase overwrites the
-    motor command directly. Caller is responsible for stopping once the
-    whole sequence finishes."""
+    """Was a continuous no-stop primitive; now stops + settles after the leg exactly
+    like drive_leg, so the per-leg inertia settle also protects Pet's multi-phase
+    bursts (no unprotected direction change). Kept as a separate name for the Pet
+    call sites, pending their re-choreography."""
     scale = get_calibration_scale(dir0, dir1)
-    await _scaled_hold(mc, dir0, dir1, speed0, speed1, duration, scale)
+    try:
+        await _scaled_hold(mc, dir0, dir1, speed0, speed1, duration, scale)
+    finally:
+        await stop_motors(mc)
+        await asyncio.sleep(_SETTLE_SECONDS)
 
 
 async def calibration_spin_probe(droid, direction: str, scale: float):
@@ -1247,20 +1266,16 @@ MOTOR_TEST_DURATION_MAX = 3.0  # sane ceiling so a typo can't hold power for a l
 
 
 async def expressive_happy_dance(droid):
-    """Forward -> 180 spin -> forward -> 360 spin -> forward -> 180 spin."""
+    """Forward -> 360 spin -> backward -> 360 spin -> 360 spin. All full power;
+    every leg is a 360 (returns to heading) or a straight run, so no reliance on
+    precise partial turns. The per-leg settle supplies the beat between moves."""
     mc = droid.motor_controller
     try:
-        await drive_leg(mc, 0, 0, 100, 100, 1)
-        await asyncio.sleep(0.2)
-        await drive_leg(mc, 0, 8, 100, 100, 0.2)
-        await asyncio.sleep(0.2)
-        await drive_leg(mc, 0, 0, 100, 100, 1)
-        await asyncio.sleep(0.2)
-        await drive_leg(mc, 0, 8, 100, 100, 0.6)
-        await asyncio.sleep(0.2)
-        await drive_leg(mc, 0, 0, 100, 100, 1)
-        await asyncio.sleep(0.2)
-        await drive_leg(mc, 8, 0, 100, 100, 0.2)
+        await drive_leg(mc, 0, 0, 255, 255, 1.0)                  # forward 1s
+        await drive_leg(mc, 0, 8, 255, 255, BASE_SPIN_DURATION)   # 360 spin
+        await drive_leg(mc, 8, 8, 255, 255, 1.0)                  # backward 1s
+        await drive_leg(mc, 0, 8, 255, 255, BASE_SPIN_DURATION)   # 360 spin
+        await drive_leg(mc, 0, 8, 255, 255, BASE_SPIN_DURATION)   # 360 spin
         print("[EXPRESSIVE]: Happy dance complete", flush=True)
     except Exception as e:
         print(f"[EXPRESSIVE ERROR]: {e}", flush=True)
@@ -1296,7 +1311,7 @@ async def expressive_angry_charge(droid):
 async def expressive_sad_drift(droid):
     mc = droid.motor_controller
     try:
-        await drive_leg(mc, 8, 8, 50, 50, 1.5)
+        await drive_leg(mc, 8, 8, 90, 90, 1.5)
         print("[EXPRESSIVE]: Sad drift complete", flush=True)
     except Exception as e:
         print(f"[EXPRESSIVE ERROR]: {e}", flush=True)
@@ -1332,7 +1347,7 @@ async def expressive_forward(droid):
 async def expressive_back(droid):
     mc = droid.motor_controller
     try:
-        await drive_leg(mc, 8, 8, 70, 70, 1.5)
+        await drive_leg(mc, 8, 8, 100, 100, 1.5)
         print("[EXPRESSIVE]: Back complete", flush=True)
     except Exception as e:
         print(f"[EXPRESSIVE ERROR]: {e}", flush=True)
@@ -1411,6 +1426,22 @@ async def hotel_move_v2(droid):
         print(f"[HOTEL V2 MOVE ERROR]: {e}", flush=True)
 
 
+async def hotel_move_v3(droid):
+    """Straight-line patrol -- forward, dwell, straight back. No turns, so it
+    dodges the open-loop 180 variance entirely (runs during sleep just to trip
+    the hotel/AC sensor, so straight-and-simple beats pretty). Motors fired
+    matched -- both same direction, equal speed -- like Angry Charge, so it
+    tracks straight instead of veering."""
+    mc = droid.motor_controller
+    try:
+        await drive_leg(mc, 0, 0, 190, 190, 1.0)   # forward, matched motors
+        await asyncio.sleep(2.0)                     # the dwell / pause
+        await drive_leg(mc, 8, 8, 190, 190, 1.0)   # straight back, matched motors
+        print("[HOTEL V3]: Movement complete", flush=True)
+    except Exception as e:
+        print(f"[HOTEL V3 MOVE ERROR]: {e}", flush=True)
+
+
 def get_motor_commands() -> dict:
     """Built fresh on every call, not a static module-level dict -- same
     command name ("happy_dance" etc.) needs to resolve to a different
@@ -1436,6 +1467,7 @@ def get_motor_commands() -> dict:
         "back":           expressive_bb_back           if is_bb else expressive_back,
         "hotel":          hotel_move_bb                if is_bb else hotel_move,
         "hotel_v2":       hotel_move_v2,
+        "hotel_v3":       hotel_move_v3,
     }
 
 
@@ -1445,7 +1477,7 @@ def get_motor_commands() -> dict:
 # handle_keyword, near the bottom of this section) and the LED-flash
 # keepalive ping (keepalive_thread) -- the two pieces originally deferred,
 # now built. One piece removed entirely rather than ported: Autonomous
-# Roam isn't shipping in V1 at all, per Kalvin's call, so the toggle, the
+# Roam isn't shipping in V1 at all, per the owner's call, so the toggle, the
 # thread, the movement/sound burst, and the mutual-exclusivity handling are
 # all gone rather than just hidden.
 # Hotel/Pet are mutually exclusive (activating one deactivates the other);
@@ -1878,24 +1910,81 @@ def _phrase_present(phrase: str, lower: str, words: set) -> bool:
 
 
 # Movement gestures are terse, imperative commands ("back up", "come here",
-# "run!"). Their trigger phrases are short and common, so they used to fire on
-# any sentence that happened to contain them -- "back up, are you telling me
-# you're a droid?" and "R2, send for backup" both hit retreat/back even though
-# they're plainly conversation. The gate below keeps a movement gesture only
-# when the utterance actually looks like a command: not a question, and short.
-# Anything longer or ending in '?' falls through to the LLM as an emotion read.
-# Mode toggles (hotel/pet/expressive, sleep/wake) are deliberately NOT gated --
-# their phrases are distinctive enough that this ambiguity doesn't arise.
+# "run!"). Their trigger phrases are short and common, so a naive contains-check
+# fires on plain conversation ("back up, are you telling me you're a droid?",
+# "did you back up the files?"). The gate keeps a gesture only when a clause
+# reads like an actual COMMAND aimed at the droid -- verb-first, terse, and NOT
+# opening like a statement ("I did...") or a question ("did you...",
+# "should we..."). Judged per SENTENCE, so a command tacked onto a comment
+# ("...tested this. Back up!") still lands; a trailing "?" or tag ("...will ya?")
+# is irrelevant -- STRUCTURE says "command", not punctuation. (Known floor: it
+# can't tell movement "back up" from the noun "backup" in "give me some backup"
+# when the structure is imperative -- that's where rule-based gating ends and
+# the LLM-reads-commands future picks up.) Mode toggles (hotel/pet/expressive,
+# sleep/wake) stay UN-gated -- their phrases are distinctive enough.
 _MOVEMENT_GATE_MAX_WORDS = 6
 
+# A clause opening with one of these reads as a statement or question, not a
+# command directed at the droid.
+_CONVERSATION_LEADS = {
+    "i", "you", "we", "he", "she", "they", "it", "did", "do", "does", "should",
+    "could", "would", "can", "will", "have", "has", "had", "is", "are", "was",
+    "were", "am", "why", "what", "when", "how", "where", "who", "which", "if",
+}
+# Leading vocatives / fillers to peel before judging ("R2, back up" -> "back up").
+_LEADING_FILLERS = {
+    "r2", "r2-d2", "artoo", "hey", "ok", "okay", "yeah", "yep", "so", "well",
+    "alright", "um", "uh", "please", "now", "look", "listen", "oh",
+}
+# Trailing tags that make a command casual but leave it a command
+# ("back up will ya?" -> "back up").
+_IMPERATIVE_TAGS = (
+    "will ya", "will you", "won't you", "wont you", "would you", "would ya",
+    "could you", "please", "for me", "okay", "ok", "alright", "buddy", "pal", "now",
+)
+# (gesture, trigger phrases) -- checked in order against each command clause.
+_MOVEMENT_PHRASES = [
+    ("expressive_forward",    ["come here", "come to me", "get over here", "move forward"]),
+    ("expressive_about_face", ["come back", "don't be like that", "it's okay", "its okay", "sorry about that"]),
+    ("expressive_back",       ["back up", "move back", "step back", "give me space", "back away", "reverse", "away"]),
+    ("expressive_dance",      ["hell yeah", "hell yes", "let's go", "lets go", "woohoo", "woo hoo"]),
+    ("expressive_retreat",    ["look out", "watch out", "run", "get out of there"]),
+]
 
-def _looks_imperative(text: str) -> bool:
-    t = (text or "").strip()
-    if not t:
+
+def _clause_is_command(clause: str) -> bool:
+    """True if this clause reads like a terse imperative aimed at the droid --
+    verb-first, short, not opening like a statement or a question. A trailing
+    tag ('...will ya?') is peeled first; punctuation is irrelevant."""
+    core = (clause or "").strip().lower().rstrip(" ?!.,")
+    changed = True
+    while changed:                                    # peel trailing tag(s)
+        changed = False
+        for tag in _IMPERATIVE_TAGS:
+            if core.endswith(" " + tag):
+                core = core[: -len(tag)].rstrip(" ,")
+                changed = True
+                break
+    tokens = [w.strip(",.!?") for w in core.split() if w.strip(",.!?")]
+    while tokens and tokens[0] in _LEADING_FILLERS:   # peel leading vocative/filler
+        tokens = tokens[1:]
+    if not tokens or len(tokens) > _MOVEMENT_GATE_MAX_WORDS:
         return False
-    if t.endswith("?"):
-        return False
-    return len(t.split()) <= _MOVEMENT_GATE_MAX_WORDS
+    return tokens[0] not in _CONVERSATION_LEADS
+
+
+def _movement_gesture(text: str):
+    """The movement gesture commanded in `text`, or None. Judged per sentence so
+    a command riding on the end of a comment still counts."""
+    for clause in re.findall(r"[^.!?]+[.!?]?", text or ""):
+        if not _clause_is_command(clause):
+            continue
+        c_lower = clause.lower()
+        c_words = set(_normalize_for_hallucination(clause).split())
+        for gesture, phrases in _MOVEMENT_PHRASES:
+            if any(_phrase_present(p, c_lower, c_words) for p in phrases):
+                return gesture
+    return None
 
 
 def check_keywords(text: str) -> str | None:
@@ -1945,20 +2034,14 @@ def check_keywords(text: str) -> str | None:
     ]):
         return "pet_mode_off"
 
-    # Movement gestures -- only when the utterance looks like a terse command
-    # (see _looks_imperative). Bare one-word "backup" dropped: the movement
-    # command is the two-word "back up"; "send for backup" is conversation.
-    if _looks_imperative(text):
-        if any(_phrase_present(p, lower, words) for p in ["come here", "come to me", "get over here", "move forward"]):
-            return "expressive_forward"
-        if any(_phrase_present(p, lower, words) for p in ["come back", "don't be like that", "it's okay", "its okay", "sorry about that"]):
-            return "expressive_about_face"
-        if any(_phrase_present(p, lower, words) for p in ["back up", "move back", "step back", "give me space", "back away", "reverse", "away"]):
-            return "expressive_back"
-        if any(_phrase_present(p, lower, words) for p in ["hell yeah", "hell yes", "let's go", "lets go", "woohoo", "woo hoo"]):
-            return "expressive_dance"
-        if any(_phrase_present(p, lower, words) for p in ["look out", "watch out", "run", "get out of there"]):
-            return "expressive_retreat"
+    # Movement gestures -- fire only on a real imperative command clause (see
+    # _movement_gesture / _clause_is_command), so conversation that merely
+    # mentions "back up" / "come here" / "run" falls through to the LLM as an
+    # emotion read. Bare one-word "backup" is intentionally not a trigger (the
+    # command is the two-word "back up"; "send for backup" is conversation).
+    gesture = _movement_gesture(text)
+    if gesture:
+        return gesture
     return None
 
 
@@ -2072,7 +2155,10 @@ def hotel_sentry_thread(droid_ref, loop):
         if time.time() - last_move_time >= HOTEL_MOVE_INTERVAL:
             last_move_time = time.time()
             print("[HOTEL]: Moving to trigger AC sensor", flush=True)
-            hotel_fn = hotel_move_bb if get_droid_type() == "bb" else hotel_move
+            # V3 (straight out-and-back) is the chosen sentry move -- tight and
+            # predictable for unsupervised overnight runs (no turn drift). Used
+            # for all chassis for now; a user-selectable version is a later build.
+            hotel_fn = hotel_move_v3
             asyncio.run_coroutine_threadsafe(hotel_fn(droid), loop)
 
 

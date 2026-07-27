@@ -171,7 +171,7 @@ def read_sound_profile_name(slot) -> str:
 def sound_profile_options(active: str) -> str:
     """Render <option> tags for the Sound Profile dropdown -- 5 custom
     slots, no locked defaults (sound profiles aren't pre-seeded), slot 1
-    falls back to 'Default' per Kalvin's own naming call rather than Pi's
+    falls back to 'Default' per the owner's own naming call rather than Pi's
     plain 'Sound Profile 1' -- only as a fallback though, same as the other
     slots, so a real custom name saved later still shows through."""
     html = ""
@@ -380,7 +380,7 @@ def get_latest_rms() -> float:
 # ---------------------------------------------------------------------------
 # Ongoing Mainframe dashboard nav -- same tab set as Pi, minus Bluetooth
 # (mic accessory pairing doesn't apply on PC; Windows owns that) and with
-# no separate Network/Logic Core tabs (excluded per Kalvin -- Windows
+# no separate Network/Logic Core tabs (excluded per the owner -- Windows
 # manages its own networking, and PC has no cloud API keys to configure).
 # ---------------------------------------------------------------------------
 NAV_TABS = [
@@ -563,6 +563,34 @@ MAINFRAME_HOME_HTML = """<!DOCTYPE html>
   .droid-type-option span {{ font-family: var(--font-mono); font-size: 10px; color: var(--muted); }}
   .droid-type-option.active-droid-type span {{ color: var(--gold-text); }}
 
+  /* Droid Identity profile */
+  .identity {{ display: flex; gap: 18px; align-items: flex-start; }}
+  .idphoto {{ position: relative; width: 132px; flex: 0 0 auto; aspect-ratio: 1; border-radius: 14px; overflow: hidden; cursor: pointer; border: 1px solid rgba(0,168,255,0.28); background: #0a1a2c; }}
+  .idphoto-img {{ display: block; width: 100%; height: 100%; object-fit: cover; filter: grayscale(0.42) saturate(0.72) brightness(1.03) contrast(1.06); }}
+  .idphoto::after {{ content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(0,168,255,0.30) 0, rgba(0,168,255,0.30) 1.2px, transparent 1.2px, transparent 3px); mix-blend-mode: screen; }}
+  .idphoto::before {{ content: ""; position: absolute; left: 0; right: 0; top: 0; height: 45%; z-index: 2; pointer-events: none; background: linear-gradient(180deg, transparent, rgba(0,168,255,0.22), transparent); mix-blend-mode: screen; animation: holoSweepMF 3.4s linear infinite; }}
+  @keyframes holoSweepMF {{ 0% {{ transform: translateY(-120%); }} 100% {{ transform: translateY(260%); }} }}
+  .idphoto-empty {{ display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 100%; color: var(--muted); text-align: center; padding: 6px; }}
+  .idphoto-empty svg {{ width: 28px; height: 28px; stroke: var(--muted); }}
+  .idphoto-empty span {{ font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }}
+  .photobadge {{ position: absolute; right: 7px; bottom: 7px; z-index: 4; width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: rgba(5,18,34,0.82); border: 1px solid rgba(241,211,182,0.55); }}
+  .photobadge svg {{ width: 14px; height: 14px; stroke: var(--gold-text); }}
+  .idinfo {{ flex: 1; min-width: 0; padding-top: 2px; }}
+  .namerow {{ display: flex; align-items: center; gap: 9px; margin-bottom: 3px; }}
+  .dname {{ font-family: var(--font-head); font-weight: 700; font-size: 28px; line-height: 1.05; color: var(--gold-text); text-shadow: 0 0 18px rgba(236,219,197,0.22); word-break: break-word; }}
+  .editname {{ background: none; border: none; cursor: pointer; padding: 2px; display: inline-flex; flex: 0 0 auto; }}
+  .editname svg {{ width: 16px; height: 16px; stroke: var(--gold-light); }}
+  .editname:hover svg {{ stroke: var(--gold-text); }}
+  .name-edit {{ font-family: var(--font-head); font-weight: 700; font-size: 25px; color: var(--gold-text); background: rgba(255,255,255,0.06); border: 1px solid var(--blue); border-radius: 8px; padding: 2px 8px; width: 100%; max-width: 260px; outline: none; }}
+  .chassis {{ font-family: var(--font-head); font-weight: 700; font-size: 11.5px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); margin-bottom: 7px; }}
+  .mac {{ font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.02em; color: var(--muted); word-break: break-all; margin-bottom: 7px; opacity: 0.9; }}
+  .txstat {{ font-size: 13px; color: var(--blue); margin-bottom: 12px; }}
+  .txstat .dotpulse {{ display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--blue); box-shadow: 0 0 7px var(--blue); margin-right: 6px; vertical-align: middle; }}
+  .txstat .dotpulse.off {{ background: var(--muted); box-shadow: none; }}
+  .persona {{ font-size: 14px; color: var(--muted); line-height: 1.55; }}
+  .persona b {{ color: var(--gold-text); font-weight: 700; }}
+  .id-divider {{ border: none; border-top: 1px solid rgba(143,174,193,0.2); margin: 18px 0; }}
+
   .field {{ margin-bottom: 14px; }}
   .field:last-child {{ margin-bottom: 0; }}
   .field-label {{ display: block; font-family: var(--font-head); font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; margin-bottom: 6px; }}
@@ -597,7 +625,7 @@ MAINFRAME_HOME_HTML = """<!DOCTYPE html>
     <div class="r2-icon">{logo}</div>
     <h1>K.Y.B.E.R.</h1>
     <p class="subtitle">Kinetic Yammering and Behavioral Engine Routines</p>
-    <p class="secondary-header">Droid Settings</p>
+    <p class="secondary-header">Mainframe</p>
   </div>
 
   <div class="status-bar">
@@ -607,57 +635,62 @@ MAINFRAME_HOME_HTML = """<!DOCTYPE html>
 
   {nav}
 
-  <form method="POST" action="/save" autocomplete="off">
-  <div class="main-grid">
+  <form method="POST" action="/save" id="idForm" autocomplete="off">
+  <input type="hidden" name="DROID_TYPE" value="{droid_type}">
+  <input type="hidden" name="DROID_NAME" id="nameField" value="{droid_name}">
 
-    <div class="panel">
-      <div class="panel-header">Droid Model</div>
-      <div class="panel-body">
-        <div class="droid-type-row">
-          {droid_type_options}
+  <div class="panel">
+    <div class="panel-header">Droid Identity</div>
+    <div class="panel-body">
+
+      <div class="identity">
+        <div class="idphoto" title="Update Holo ID" onclick="location.href='/droid_photo'">
+          {photo_inner}
+          <span class="photobadge"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></span>
+        </div>
+        <div class="idinfo">
+          <div class="namerow">
+            <div class="dname" id="dName">{droid_name_display}</div>
+            <button type="button" class="editname" id="editNameBtn" title="Edit designation"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
+          </div>
+          <div class="chassis">{chassis_label}</div>
+          <div class="mac">{droid_mac}</div>
+          <div class="txstat">{tx_status}</div>
+          <div class="persona">{persona_html}</div>
         </div>
       </div>
-    </div>
 
-    <div class="panel">
-      <div class="panel-header">Droid Identity</div>
-      <div class="panel-body">
-        <div class="field">
-          <label class="field-label">Number/Designation <span class="field-hint">(ex: R2-D2, BB-8, R51-4B3)</span></label>
-          <input type="text" name="DROID_NAME" id="droidNameInput" value="{droid_name}" placeholder="##-###" maxlength="10" autocomplete="off">
-        </div>
-        <div class="field">
-          <label class="field-label">Behavioral Archetype</label>
-          <div class="identity-row">
-            <div class="identity-select-wrap">
-              <select class="identity-select" id="personalitySelect" name="ACTIVE_PERSONALITY">
-                {personality_options}
-              </select>
-              <span class="identity-chevron">&#9662;</span>
-            </div>
-            <button type="button" class="btn-identity-edit" onclick="openPersonalityEditor(document.getElementById('personalitySelect').value)">Edit</button>
+      <hr class="id-divider">
+
+      <div class="field">
+        <label class="field-label">Behavioral Archetype</label>
+        <div class="identity-row">
+          <div class="identity-select-wrap">
+            <select class="identity-select" id="personalitySelect" name="ACTIVE_PERSONALITY" onchange="this.form.submit()">
+              {personality_options}
+            </select>
+            <span class="identity-chevron">&#9662;</span>
           </div>
+          <button type="button" class="btn-identity-edit" onclick="openPersonalityEditor(document.getElementById('personalitySelect').value)">Edit</button>
         </div>
-        <div class="field">
-          <label class="field-label">Acoustic Package Assignment</label>
-          <div class="identity-row">
-            <div class="identity-select-wrap">
-              <select class="identity-select" id="soundProfileSelect" name="ACTIVE_SOUND_PROFILE">
-                {sound_profile_options}
-              </select>
-              <span class="identity-chevron">&#9662;</span>
-            </div>
-            <button type="button" class="btn-identity-edit" onclick="openMapper(document.getElementById('soundProfileSelect').value)">Edit</button>
-          </div>
-        </div>
-        <p class="field-note">[SYSTEM NOTE]: Behavioral Archetype allocation and Acoustic Package assignment data blocks are decoupled and may be allocated independently.</p>
       </div>
+
+      <div class="field">
+        <label class="field-label">Acoustic Package Assignment</label>
+        <div class="identity-row">
+          <div class="identity-select-wrap">
+            <select class="identity-select" id="soundProfileSelect" name="ACTIVE_SOUND_PROFILE" onchange="this.form.submit()">
+              {sound_profile_options}
+            </select>
+            <span class="identity-chevron">&#9662;</span>
+          </div>
+          <button type="button" class="btn-identity-edit" onclick="openMapper(document.getElementById('soundProfileSelect').value)">Edit</button>
+        </div>
+      </div>
+
+      <p class="field-note">[SYSTEM NOTE]: Behavioral Archetype allocation and Acoustic Package assignment data blocks are decoupled and may be allocated independently.</p>
+
     </div>
-
-  </div>
-
-  <div class="btn-row" style="margin-top:8px">
-    <button type="submit" class="primary">Save Settings</button>
   </div>
   </form>
 
@@ -682,13 +715,32 @@ function openMapper(slot) {{
   form.submit();
 }}
 
-const chassisRadios = document.querySelectorAll('.chassis_radio_input');
-chassisRadios.forEach(function(r) {{
-  r.addEventListener('change', function() {{
-    document.querySelectorAll('.droid-type-option').forEach(function(el) {{ el.classList.remove('active-droid-type'); }});
-    r.closest('.droid-type-option').classList.add('active-droid-type');
+// Inline designation edit: pencil -> editable field -> save on Enter/blur
+// (Escape cancels). A save posts the whole identity form to /save, so all
+// four env fields (type/name/personality/sound) are preserved together.
+(function() {{
+  var btn = document.getElementById('editNameBtn'),
+      disp = document.getElementById('dName'),
+      field = document.getElementById('nameField'),
+      form = document.getElementById('idForm');
+  if (!btn) return;
+  btn.addEventListener('click', function() {{
+    var cur = field.value, done = false;
+    var inp = document.createElement('input');
+    inp.type = 'text'; inp.value = cur; inp.maxLength = 10; inp.className = 'name-edit';
+    disp.replaceWith(inp); btn.style.display = 'none'; inp.focus(); inp.select();
+    function commit() {{
+      if (done) return; done = true;
+      var v = inp.value.replace(/[^A-Za-z0-9 -]/g, '').slice(0, 10).trim();
+      if (v && v !== cur) {{ field.value = v; form.submit(); }} else {{ window.location.reload(); }}
+    }}
+    inp.addEventListener('keydown', function(e) {{
+      if (e.key === 'Enter') {{ e.preventDefault(); commit(); }}
+      else if (e.key === 'Escape') {{ done = true; window.location.reload(); }}
+    }});
+    inp.addEventListener('blur', commit);
   }});
-}});
+}})();
 </script>
 </body>
 </html>
@@ -739,6 +791,8 @@ EDIT_PERSONALITY_HTML = """<!DOCTYPE html>
   .trait-slider::-moz-range-progress {{ background: var(--blue); height: 4px; border-radius: 2px; }}
   .trait-desc {{ font-size: 12px; color: var(--muted); }}
   .divider {{ border: none; border-top: 1px solid rgba(143,174,193,0.2); margin: 14px 0; }}
+  .persona-summary {{ font-size: 13.5px; color: var(--muted); line-height: 1.55; }}
+  .persona-summary b {{ color: var(--gold-text); font-weight: 700; }}
 
   .field-note {{ font-size: 12px; color: var(--muted); line-height: 1.5; }}
   .btn-row {{ display: flex; gap: 12px; margin: 16px 0; }}
@@ -812,6 +866,9 @@ EDIT_PERSONALITY_HTML = """<!DOCTYPE html>
         <p class="trait-desc">Low: brushes off bad news -- high: takes it to heart.</p>
       </div>
 
+      <hr class="divider">
+      <p class="persona-summary" id="personaSummary" data-name="{droid_name}"></p>
+
     </div>
   </div>
 
@@ -847,6 +904,30 @@ function fillSlider(el) {{
   el.style.background = `linear-gradient(to right, var(--blue) 0%, var(--blue) ${{pct}}%, var(--edge) ${{pct}}%, var(--edge) 100%)`;
 }}
 document.querySelectorAll('.trait-slider').forEach(fillSlider);
+
+// Live personality summary -- mirrors config.py personality_summary() EXACTLY
+// (order: brave, curious, playful, sassy, sensitive). Reframed to 3rd person
+// with the droid's name for the UI; the Python function stays 2nd-person for
+// the LLM prompt.
+function renderPersonalitySummary() {{
+  var g = function(id) {{ var el = document.getElementById(id); return el ? parseInt(el.value, 10) : 3; }};
+  var b = g('s-brave'), c = g('s-curious'), p = g('s-playful'), sa = g('s-sassy'), se = g('s-sensitive');
+  var w = [];
+  if (b >= 4) w.push('bold'); else if (b <= 2) w.push('cautious');
+  if (c >= 4) w.push('curious'); else if (c <= 2) w.push('indifferent');
+  if (p >= 4) w.push('playful'); else if (p === 1) w.push('cold and severe'); else if (p === 2) w.push('serious');
+  if (sa >= 4) w.push('sarcastic'); else if (sa <= 2) w.push('polite');
+  if (se >= 4) w.push('emotionally reactive'); else if (se === 1) w.push('hard and unfeeling'); else if (se === 2) w.push('emotionally resilient');
+  var out = document.getElementById('personaSummary');
+  if (!out) return;
+  var esc = function(s) {{ return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }};
+  var name = out.getAttribute('data-name') || 'This droid';
+  if (w.length === 0) {{ out.innerHTML = esc(name) + ' has a balanced and adaptable personality.'; return; }}
+  var acc = w.map(function(x) {{ return '<b>' + esc(x) + '</b>'; }});
+  out.innerHTML = esc(name) + ' is a ' + acc.join(', ') + ' droid.';
+}}
+document.querySelectorAll('.trait-slider').forEach(function(s) {{ s.addEventListener('input', renderPersonalitySummary); }});
+renderPersonalitySummary();
 
 function openSaveDialog() {{
   document.getElementById('saveOverlay').classList.add('show');
@@ -1741,6 +1822,9 @@ CONTROLS_HTML = """<!DOCTYPE html>
       <button class="btn-control full-width" onclick="sendMotor('hotel_v2')">
         <span class="icon"><i class="ti ti-flask" aria-hidden="true"></i></span>Hotel V2 (Test)
       </button>
+      <button class="btn-control full-width" onclick="sendMotor('hotel_v3')">
+        <span class="icon"><i class="ti ti-flask" aria-hidden="true"></i></span>Hotel V3 (Test)
+      </button>
     </div>
     <div class="feedback" id="motorFeedback"></div>
   </div>
@@ -1937,6 +2021,8 @@ def render_edit_personality(slot: str) -> str:
     is_locked = not slot.isdigit()
     display_name = read_personality_display_name(slot)
     traits = load_traits_for_slot(slot)
+    from dotenv import dotenv_values as _dv
+    droid_name = _dv(ENV_PATH).get("DROID_NAME") or "This droid"
 
     if is_locked:
         locked_note = f'<p class="locked-note">{display_name} is a default and can\'t be overwritten -- saving will create a new custom personality.</p>'
@@ -1965,35 +2051,65 @@ def render_edit_personality(slot: str) -> str:
         slot_picker=slot_picker,
         brave=traits["brave"], curious=traits["curious"], sassy=traits["sassy"],
         playful=traits["playful"], sensitive=traits["sensitive"],
+        droid_name=droid_name,
     )
 
 
+def _mainframe_persona_html(name: str, sliders: dict) -> str:
+    """3rd-person, accented personality line for the Mainframe identity panel.
+    Source of truth is config.personality_summary() (2nd-person, for the LLM);
+    we reframe its output for display so the two can never drift."""
+    import html as _html
+    from config import personality_summary as _ps
+    s = _ps(sliders)  # "You are a a, b droid." | "You have a balanced and adaptable personality."
+    nm = _html.escape(name or "This droid")
+    if "balanced and adaptable" in s:
+        return f"{nm} has a balanced and adaptable personality."
+    inner = s[len("You are a "):-len(" droid.")]
+    words = [w.strip() for w in inner.split(",") if w.strip()]
+    accented = ", ".join(f"<b>{_html.escape(w)}</b>" for w in words)
+    return f"{nm} is a {accented} droid."
+
+
 def render_mainframe_home() -> str:
+    import glob as _glob, html as _html
     from dotenv import dotenv_values as _dv
     vals = _dv(ENV_PATH)
     droid_name = vals.get("DROID_NAME", "")
     status_droid_label = droid_name or "Your droid"
     droid_type = vals.get("DROID_TYPE", "R")
+    droid_mac = vals.get("DROID_MAC", "")
 
     brain = check_brain_status()
-    status_class = "active" if brain.get("connected") else "inactive"
-    status_text = "Online" if brain.get("connected") else "Offline"
+    connected = bool(brain.get("connected"))
+    status_class = "active" if connected else "inactive"
+    status_text = "Online" if connected else "Offline"
 
-    chassis_defs = [
-        ("R", ICON_R2D2, "R-Series"), ("BB", ICON_BB8, "BB-Series"),
-        ("C", ICON_CHOPPER, "C-Series"), ("A", ICON_ASERIES, "A-Series"),
-        ("BD", ICON_BD1, "BD-Series"),
-    ]
-    droid_type_options = "\n".join(
-        f'<label class="droid-type-option{" active-droid-type" if code == droid_type else ""}">'
-        f'<input type="radio" name="DROID_TYPE" value="{code}" {"checked" if code == droid_type else ""} class="chassis_radio_input">'
-        f'<span class="droid-type-icon">{icon}</span><span>{label}</span></label>'
-        for code, icon, label in chassis_defs
-    )
+    # Chassis is chosen once at onboarding -- here it's display-only.
+    CHASSIS_LABELS = {"R": "R-Series", "BB": "BB-Series", "C": "C-Series",
+                      "A": "A-Series", "BD": "BD-Series"}
+    chassis_label = CHASSIS_LABELS.get(droid_type, "R-Series")
+
+    # The user's own droid photo (holo-transmission), or a capture prompt.
+    if _glob.glob(os.path.join(PROJECT_DIR, "droid_photo.*")):
+        photo_inner = '<img class="idphoto-img" src="/droid_photo/current" alt="droid">'
+    else:
+        photo_inner = ('<div class="idphoto-empty">'
+                       '<svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+                       '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>'
+                       '<circle cx="12" cy="13" r="4"/></svg><span>Add Holo ID</span></div>')
+
+    # Transmission line -- reflects the brain link; the frequency is flavor.
+    if connected:
+        tx_status = '<span class="dotpulse"></span>Transmission active &middot; 42.7 kHz'
+    else:
+        tx_status = '<span class="dotpulse off"></span>Transmission idle'
+
+    active_personality = vals.get("ACTIVE_PERSONALITY", "1")
+    persona_html = _mainframe_persona_html(status_droid_label, load_traits_for_slot(active_personality))
 
     custom = list_custom_personalities()
     defaults = list_default_personalities()
-    active_personality = vals.get("ACTIVE_PERSONALITY", "1")
     options = []
     for slot_id, name in custom:
         sel = "selected" if slot_id == active_personality else ""
@@ -2011,10 +2127,16 @@ def render_mainframe_home() -> str:
     return MAINFRAME_HOME_HTML.format(
         logo=LOGO_SVG,
         status_class=status_class, status_text=status_text,
-        status_droid_label=status_droid_label,
+        status_droid_label=_html.escape(status_droid_label),
         nav=render_nav("mainframe"),
-        droid_type_options=droid_type_options,
-        droid_name=droid_name,
+        droid_type=_html.escape(droid_type, quote=True),
+        droid_name=_html.escape(droid_name, quote=True),
+        droid_name_display=(_html.escape(droid_name) or "Unnamed"),
+        chassis_label=chassis_label,
+        droid_mac=(_html.escape(droid_mac) or "&mdash;"),
+        photo_inner=photo_inner,
+        tx_status=tx_status,
+        persona_html=persona_html,
         personality_options=personality_options,
         sound_profile_options=sound_profile_options(active_sound_profile),
     )
@@ -2703,7 +2825,12 @@ NEW_CHROME_STYLE = """<style>
   .dock .grip{position:absolute;top:5px;left:50%;transform:translateX(-50%);width:34px;height:3px;border-radius:3px;background:rgba(143,174,193,.3)}
   .dock .av{width:44px;height:44px;flex:0 0 auto;position:relative;filter:drop-shadow(0 0 8px var(--mood,#00a8ff));transition:filter .5s}
   .dock .av svg{width:100%;height:100%}
-  .dock .who .nm{font-family:var(--font-head);font-weight:700;font-size:15px;color:var(--gold-text);letter-spacing:.03em}
+  .dphoto{display:block;width:100%;height:100%;object-fit:cover;position:relative;z-index:1;filter:grayscale(.42) saturate(.72) brightness(1.03) contrast(1.06)}
+  .dholo{position:relative;display:block;width:100%;height:100%;border-radius:50%;overflow:hidden}
+  .dholo::after{content:"";position:absolute;inset:0;z-index:3;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,168,255,.38) 0,rgba(0,168,255,.38) 1.3px,transparent 1.3px,transparent 3px);mix-blend-mode:screen}
+  .dholo::before{content:"";position:absolute;left:0;right:0;top:0;height:45%;z-index:2;pointer-events:none;background:linear-gradient(180deg,transparent,rgba(0,168,255,.30),transparent);mix-blend-mode:screen;animation:holoSweep 3.2s linear infinite}
+  @keyframes holoSweep{0%{transform:translateY(-120%)}100%{transform:translateY(260%)}}
+  .dock .who .nm{font-family:var(--font-head);font-weight:700;font-size:15px;color:var(--gold-text);letter-spacing:.03em;text-shadow:0 0 10px var(--mood,transparent);transition:text-shadow .5s}
   .dock .who .st{font-family:var(--font-body);font-weight:600;font-size:10px;color:var(--muted);display:flex;align-items:center;gap:6px;margin-top:1px}
   .dock .who .st .d{width:6px;height:6px;border-radius:50%;background:var(--success);box-shadow:0 0 6px var(--success)}
   .dock .feel{margin-left:auto;position:relative;display:flex;align-items:center;justify-content:center;min-width:60px;height:46px;padding:0 15px;font-size:25px;border-radius:14px;background:rgba(5,18,34,.6);border:1px solid var(--mood,#00a8ff);box-shadow:0 0 18px -6px var(--mood,#00a8ff);transition:border-color .5s,box-shadow .5s}
@@ -2728,10 +2855,10 @@ NEW_CHROME_STYLE = """<style>
   .bubble{position:absolute;top:6px;right:4px;z-index:3;min-width:88px;height:78px;display:flex;align-items:center;justify-content:center;padding:0 22px;font-size:44px;border-radius:26px;background:rgba(5,18,34,.72);border:1.5px solid var(--mood,#00a8ff);box-shadow:0 0 32px -6px var(--mood,#00a8ff);transition:border-color .5s,box-shadow .5s}
   .bubble::after{content:"";position:absolute;left:18px;bottom:-13px;border:8px solid transparent;border-top-color:var(--mood,#00a8ff);opacity:.85}
   .bubble.pop{animation:pop .5s ease}
-  .droidart{width:min(96%,380px);aspect-ratio:1;margin:22px auto 0;filter:drop-shadow(0 0 16px var(--mood,#00a8ff));transition:filter .6s;animation:bob 4.4s ease-in-out infinite}
+  .droidart{width:min(96%,380px);aspect-ratio:1;margin:22px auto 0;filter:drop-shadow(0 0 16px var(--mood,#00a8ff));transition:filter .6s}
   @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
   .droidart svg{width:100%;height:100%}
-  .bigname{font-family:var(--font-head);font-weight:700;font-size:27px;color:var(--gold-text);letter-spacing:.05em;margin-top:16px}
+  .bigname{font-family:var(--font-head);font-weight:700;font-size:27px;color:var(--gold-text);letter-spacing:.05em;margin-top:16px;text-shadow:0 0 16px var(--mood,transparent);transition:text-shadow .6s}
   .bigst{font-family:var(--font-body);font-weight:600;font-size:10px;color:var(--muted);margin-top:2px;display:flex;align-items:center;gap:6px}
   .bigst .d{width:6px;height:6px;border-radius:50%;background:var(--success);box-shadow:0 0 6px var(--success)}
 
@@ -2746,7 +2873,7 @@ NEW_CHROME_STYLE = """<style>
   .msg.heard{align-self:flex-end;flex-direction:row-reverse}
   .msg.heard .bub{background:rgba(0,168,255,.13);border:1px solid rgba(0,168,255,.3);color:var(--text);border-radius:14px 14px 4px 14px;padding:7px 12px;font-size:13px}
   .msg.says{align-self:flex-start}
-  .msg.says .mini{width:24px;height:24px;flex:0 0 auto;opacity:.85}.msg.says .mini svg{width:100%;height:100%}
+  .msg.says .mini{width:48px;height:48px;flex:0 0 auto;border-radius:50%;border:2px solid rgba(255,255,255,.8);box-sizing:border-box}.msg.says .mini svg{width:100%;height:100%}
   .msg.says .bub{background:rgba(255,255,255,.03);border:1px solid var(--emo,var(--edge));border-radius:14px 14px 14px 4px;padding:5px 14px;font-size:22px;box-shadow:0 0 14px -8px var(--emo,transparent)}
   .msg.says.is-neutral .bub{font-size:19px;opacity:.7}
   .msg .ts{font-family:var(--font-body);font-weight:500;font-size:9px;color:var(--muted);padding-bottom:2px}
@@ -2760,7 +2887,7 @@ NEW_CHROME_STYLE = """<style>
 
 _DOCK_MARKUP = '<div class="dock" id="kyDock">\n    <div class="grip"></div>\n    <div class="av" id="kyDockAv"></div>\n    <div class="who"><div class="nm" id="kyDockNm">__NAME__</div><div class="st" id="kyDockSt"><span class="d ky-dot"></span><span class="t">LISTENING</span></div></div>\n    <div class="feel" id="kyDockFeel">·</div>\n  </div>\n  <div class="backdrop" id="kyBackdrop"></div>\n  <div class="sheet" id="kySheet">\n    <div class="sheet-head" id="kySheetHead" title="Collapse">\n      <div class="grip"></div>\n      <span class="sheet-title">Com Uplink</span>\n      <svg class="bigchev" viewBox="0 0 24 24"><path d="M2.6 8 L12 17 L21.4 8 L18.1 8 L12 13.1 L5.9 8 Z"/></svg>\n    </div>\n    <div class="cols">\n      <div class="droidcol">\n        <div class="droidwrap"><div class="bubble" id="kyBubble">·</div><div class="droidart" id="kyDroidart"></div></div>\n        <div class="bigname" id="kyBigname">__NAME__</div>\n        <div class="bigst" id="kyBigst"><span class="d ky-dot"></span><span class="t">LISTENING</span></div>\n      </div>\n      <div class="logpanel">\n        <div class="loghead"><button class="keybtn" id="kyKeybtn">Legend</button></div>\n        <div class="loglist" id="kyLoglist"></div>\n      </div>\n    </div>\n    <div class="dkey" id="kyDkey">\n      <h3>Legend</h3>\n      <div class="r"><span class="g">✨ 💫 💛 🟢</span> happy</div>\n      <div class="r"><span class="g">⚡ 🎉 💥</span> excited</div>\n      <div class="r"><span class="g">🥀 💔</span> sad</div>\n      <div class="r"><span class="g">💢 🔥 🚩</span> angry</div>\n      <div class="r"><span class="g">⚠️ ‼️ ❗</span> scared</div>\n      <div class="r"><span class="g">⛔ 🚫</span> disgusted</div>\n      <div class="r"><span class="g">👀 ❓ 🔎</span> curious</div>\n      <div class="r"><span class="g">🌀 ⁉️ ❔</span> confused</div>\n      <div class="r"><span class="g">🛡 🚧 🛑</span> defensive</div>\n      <div class="r"><span class="g">⚪</span> neutral</div>\n    </div>\n  </div>'
 
-DOCK_SCRIPT = '<script>\n(function(){\n  var POOLS={happy:["✨","💫","💛","🟢"],excited:["⚡","🎉","💥"],\n    sad:["🥀","💔"],angry:["💢","🔥","🚩"],\n    scared:["⚠️","‼️","❗"],disgusted:["⛔","🚫"],\n    curious:["👀","❓","🔎"],confused:["🌀","⁉️","❔"],\n    defensive:["🛡","🚧","🛑"],neutral:["⚪"]};\n  var MOOD={happy:"#ffcf5c",excited:"#00c2ff",sad:"#6f8fd6",angry:"#ff5a4d",scared:"#ffe14d",\n    disgusted:"#7ed957",curious:"#35d0ff",confused:"#c07cff",defensive:"#ffa23e",neutral:"#8FAEC1"};\n  var CUSTOM=window.__KYBER_MOOD_EMOJI||{}, CHASSIS=window.__KYBER_CHASSIS_SVG||{};\n  var GESTURE={expressive_forward:"👋",expressive_about_face:"↩️",expressive_back:"🔙",\n    expressive_dance:"💃",expressive_retreat:"💨",that_way:"👉",\n    expressive_mode_on:"🤸",expressive_mode_off:"🧍",hotel_mode_on:"🌙",hotel_mode_off:"☀️",\n    pet_mode_on:"🐾",pet_mode_off:"😴",stay_awake:"☕",go_to_sleep:"💤"};\n  var LABELS={R:"R-SERIES",BB:"BB-SERIES",C:"C-SERIES",A:"A-SERIES",BD:"BD-SERIES"};\n  var URL="http://127.0.0.1:5010/status";\n  var $=function(id){return document.getElementById(id);};\n  var dock=$("kyDock"),dockAv=$("kyDockAv"),dockFeel=$("kyDockFeel"),dockNm=$("kyDockNm"),dockSt=$("kyDockSt"),\n      sheet=$("kySheet"),backdrop=$("kyBackdrop"),sheetHead=$("kySheetHead"),\n      bubble=$("kyBubble"),droidart=$("kyDroidart"),bigname=$("kyBigname"),bigst=$("kyBigst"),\n      list=$("kyLoglist"),dkey=$("kyDkey"),keybtn=$("kyKeybtn"),core=$("kyCore");\n  if(!dock)return;\n  var rand=function(a){return a[Math.floor(Math.random()*a.length)];};\n  function glyphFor(emo){\n    if(POOLS[emo])return {g:rand(POOLS[emo]),col:MOOD[emo],neutral:emo==="neutral"};\n    if(CUSTOM[emo])return {g:CUSTOM[emo],col:"#ECDBC5",neutral:false};\n    return {g:"•",col:MOOD.neutral,neutral:true};\n  }\n  function fmtTs(ts){ if(!ts)return ""; var d=new Date(ts*1000);\n    return ("0"+d.getHours()).slice(-2)+":"+("0"+d.getMinutes()).slice(-2); }\n  var curType=null;\n  function setChassis(t){ t=t||"R"; if(t===curType)return; curType=t;\n    var svg=CHASSIS[t]||CHASSIS.R||""; if(dockAv)dockAv.innerHTML=svg; if(droidart)droidart.innerHTML=svg; }\n  function applyLive(g,col,neutral){\n    [bubble,dockFeel].forEach(function(el){ if(!el)return;\n      el.style.setProperty("--mood",col); el.textContent=g;\n      el.classList.remove("pop"); void el.offsetWidth; el.classList.add("pop"); });\n    if(droidart)droidart.style.setProperty("--mood",col);\n    if(dockAv)dockAv.style.setProperty("--mood",col);\n    if(bubble)bubble.classList.toggle("is-neutral",neutral);\n  }\n  var seen={}, seenOrder=[];\n  function remember(k){ seen[k]=1; seenOrder.push(k); if(seenOrder.length>64){ delete seen[seenOrder.shift()]; } }\n  function renderLog(recent){\n    if(!recent||!recent.length)return;\n    var items=recent.slice().sort(function(a,b){ return (a.ts||0)-(b.ts||0); });\n    var newest=null;\n    items.forEach(function(rec){\n      var key=(rec.ts||"")+"|"+(rec.heard||"")+"|"+(rec.emotion||"")+"|"+(rec.gesture||"");\n      if(seen[key])return; remember(key);\n      if(rec.heard){\n        var h=document.createElement("div");h.className="msg heard";\n        var hb=document.createElement("div");hb.className="bub";hb.textContent=rec.heard;\n        var ht=document.createElement("div");ht.className="ts";ht.textContent=fmtTs(rec.ts);\n        h.appendChild(hb);h.appendChild(ht);list.appendChild(h);\n      }\n      var s=document.createElement("div");\n      var mini=document.createElement("div");mini.className="mini";mini.innerHTML=CHASSIS[curType]||CHASSIS.R||"";\n      var sb=document.createElement("div");sb.className="bub";\n      var st=document.createElement("div");st.className="ts";st.textContent=fmtTs(rec.ts);\n      if(rec.gesture){\n        // An action the droid did -- dashed "did" bubble, glyph only. It does\n        // NOT drive the live feeling bubble (an action isn\'t a mood).\n        s.className="msg says did";\n        sb.textContent=GESTURE[rec.gesture]||"⚙️";\n      } else {\n        var r=glyphFor(rec.emotion);\n        s.className="msg says"+(r.neutral?" is-neutral":"");\n        s.style.setProperty("--emo",r.col);\n        sb.textContent=r.g;\n        newest=r;   // only feelings move the live bubble\n      }\n      s.appendChild(mini);s.appendChild(sb);s.appendChild(st);list.appendChild(s);\n    });  // items\n    while(list.children.length>16)list.removeChild(list.firstChild);\n    list.scrollTop=list.scrollHeight;\n    // Live bubble mirrors the newest chat entry exactly -- same glyph, same\n    // colour -- so the droid\'s speech bubble and the log never disagree, and\n    // it only changes when a genuinely new reaction is appended.\n    if(newest)applyLive(newest.g,newest.col,newest.neutral);\n  }\n  function goNeutral(){\n    [bubble,dockFeel].forEach(function(el){ if(!el)return;\n      el.style.setProperty("--mood","#8FAEC1"); el.textContent="·"; el.classList.remove("pop"); });\n    if(bubble)bubble.classList.add("is-neutral");\n    if(droidart)droidart.style.setProperty("--mood","#31465c");\n    if(dockAv)dockAv.style.setProperty("--mood","#31465c");\n  }\n  function setState(on,name,type){\n    var txt=on?("LISTENING · "+(LABELS[type]||"")):"OFFLINE";\n    if(dockNm&&name)dockNm.textContent=name;\n    if(bigname&&name)bigname.textContent=name;\n    [dockSt,bigst].forEach(function(w){ if(!w)return; var t=w.querySelector(".t"); if(t)t.textContent=txt; });\n    if(core){ var ct=core.querySelector(".t"); if(ct)ct.textContent=on?"CORE ONLINE":"CORE OFFLINE"; }\n    var dots=document.querySelectorAll(".ky-dot");\n    for(var i=0;i<dots.length;i++){ dots[i].style.background=on?"var(--success)":"var(--muted)";\n      dots[i].style.boxShadow=on?"0 0 6px var(--success)":"none"; }\n    if(!on)goNeutral();\n  }\n  function poll(){\n    fetch(URL,{cache:"no-store"}).then(function(r){ if(!r.ok)throw 0; return r.json(); })\n      .then(function(s){\n        var on=s.connected!==false;\n        setChassis(s.droid_type);\n        setState(on,s.droid_name,s.droid_type);\n        if(on){ renderLog(s.recent); }\n      }).catch(function(){ setState(false); });\n  }\n  setChassis(window.__KYBER_DROID_TYPE||"R");\n  poll(); setInterval(poll,1500);\n  var open=function(){sheet.classList.add("open");backdrop.classList.add("show");};\n  var close=function(){sheet.classList.remove("open");backdrop.classList.remove("show");};\n  dock.onclick=open; sheetHead.onclick=close; backdrop.onclick=close;\n  keybtn.onclick=function(e){e.stopPropagation();dkey.classList.toggle("show");};\n  document.addEventListener("click",function(e){\n    if(dkey.classList.contains("show")&&!dkey.contains(e.target)&&e.target!==keybtn)dkey.classList.remove("show");\n  });\n})();\n</script>'
+DOCK_SCRIPT = '<script>\n(function(){\n  var POOLS={happy:["✨","💫","💛","🟢"],excited:["⚡","🎉","💥"],\n    sad:["🥀","💔"],angry:["💢","🔥","🚩"],\n    scared:["⚠️","‼️","❗"],disgusted:["⛔","🚫"],\n    curious:["👀","❓","🔎"],confused:["🌀","⁉️","❔"],\n    defensive:["🛡","🚧","🛑"],neutral:["⚪"]};\n  var MOOD={happy:"#ffcf5c",excited:"#00c2ff",sad:"#6f8fd6",angry:"#ff5a4d",scared:"#ffe14d",\n    disgusted:"#7ed957",curious:"#35d0ff",confused:"#c07cff",defensive:"#ffa23e",neutral:"#8FAEC1"};\n  var CUSTOM=window.__KYBER_MOOD_EMOJI||{}, CHASSIS=window.__KYBER_CHASSIS_SVG||{}; var HAS_PHOTO=!!window.__KYBER_HAS_PHOTO; function avatarHTML(t){ return HAS_PHOTO ? "<span class=dholo><img class=dphoto src=/droid_photo/current alt=droid></span>" : (CHASSIS[t]||CHASSIS.R||""); }\n  var GESTURE={expressive_forward:"👋",expressive_about_face:"↩️",expressive_back:"🔙",\n    expressive_dance:"💃",expressive_retreat:"💨",that_way:"👉",\n    expressive_mode_on:"🤸",expressive_mode_off:"🧍",hotel_mode_on:"🌙",hotel_mode_off:"☀️",\n    pet_mode_on:"🐾",pet_mode_off:"😴",stay_awake:"☕",go_to_sleep:"💤"};\n  var LABELS={R:"R-SERIES",BB:"BB-SERIES",C:"C-SERIES",A:"A-SERIES",BD:"BD-SERIES"};\n  var URL="http://127.0.0.1:5010/status";\n  var $=function(id){return document.getElementById(id);};\n  var dock=$("kyDock"),dockAv=$("kyDockAv"),dockFeel=$("kyDockFeel"),dockNm=$("kyDockNm"),dockSt=$("kyDockSt"),\n      sheet=$("kySheet"),backdrop=$("kyBackdrop"),sheetHead=$("kySheetHead"),\n      bubble=$("kyBubble"),droidart=$("kyDroidart"),bigname=$("kyBigname"),bigst=$("kyBigst"),\n      list=$("kyLoglist"),dkey=$("kyDkey"),keybtn=$("kyKeybtn"),core=$("kyCore");\n  if(!dock)return;\n  var rand=function(a){return a[Math.floor(Math.random()*a.length)];};\n  function glyphFor(emo){\n    if(POOLS[emo])return {g:rand(POOLS[emo]),col:MOOD[emo],neutral:emo==="neutral"};\n    if(CUSTOM[emo])return {g:CUSTOM[emo],col:"#ECDBC5",neutral:false};\n    return {g:"•",col:MOOD.neutral,neutral:true};\n  }\n  function fmtTs(ts){ if(!ts)return ""; var d=new Date(ts*1000);\n    return ("0"+d.getHours()).slice(-2)+":"+("0"+d.getMinutes()).slice(-2); }\n  var curType=null;\n  function setChassis(t){ t=t||"R"; if(t===curType)return; curType=t;\n    var svg=avatarHTML(t); if(dockAv)dockAv.innerHTML=svg; if(droidart)droidart.innerHTML=svg; }\n  function applyLive(g,col,neutral){\n    [bubble,dockFeel].forEach(function(el){ if(!el)return;\n      el.style.setProperty("--mood",col); el.textContent=g;\n      el.classList.remove("pop"); void el.offsetWidth; el.classList.add("pop"); });\n    if(droidart)droidart.style.setProperty("--mood",col);\n    if(dockAv)dockAv.style.setProperty("--mood",col);\n    if(bigname)bigname.style.setProperty("--mood",col);\n    if(dockNm)dockNm.style.setProperty("--mood",col);\n    if(bubble)bubble.classList.toggle("is-neutral",neutral);\n  }\n  var seen={}, seenOrder=[];\n  function remember(k){ seen[k]=1; seenOrder.push(k); if(seenOrder.length>64){ delete seen[seenOrder.shift()]; } }\n  function renderLog(recent){\n    if(!recent||!recent.length)return;\n    var items=recent.slice().sort(function(a,b){ return (a.ts||0)-(b.ts||0); });\n    var newest=null;\n    items.forEach(function(rec){\n      var key=(rec.ts||"")+"|"+(rec.heard||"")+"|"+(rec.emotion||"")+"|"+(rec.gesture||"");\n      if(seen[key])return; remember(key);\n      if(rec.heard){\n        var h=document.createElement("div");h.className="msg heard";\n        var hb=document.createElement("div");hb.className="bub";hb.textContent=rec.heard;\n        var ht=document.createElement("div");ht.className="ts";ht.textContent=fmtTs(rec.ts);\n        h.appendChild(hb);h.appendChild(ht);list.appendChild(h);\n      }\n      var s=document.createElement("div");\n      var mini=document.createElement("div");mini.className="mini";mini.innerHTML=avatarHTML(curType);\n      var sb=document.createElement("div");sb.className="bub";\n      var st=document.createElement("div");st.className="ts";st.textContent=fmtTs(rec.ts);\n      if(rec.gesture){\n        // An action the droid did -- dashed "did" bubble, glyph only. It does\n        // NOT drive the live feeling bubble (an action isn\'t a mood).\n        s.className="msg says did";\n        sb.textContent=GESTURE[rec.gesture]||"⚙️";\n      } else {\n        var r=glyphFor(rec.emotion);\n        s.className="msg says"+(r.neutral?" is-neutral":"");\n        s.style.setProperty("--emo",r.col);\n        sb.textContent=r.g;\n        newest=r;   // only feelings move the live bubble\n      }\n      s.appendChild(mini);s.appendChild(sb);s.appendChild(st);list.appendChild(s);\n    });  // items\n    while(list.children.length>16)list.removeChild(list.firstChild);\n    list.scrollTop=list.scrollHeight;\n    // Live bubble mirrors the newest chat entry exactly -- same glyph, same\n    // colour -- so the droid\'s speech bubble and the log never disagree, and\n    // it only changes when a genuinely new reaction is appended.\n    if(newest)applyLive(newest.g,newest.col,newest.neutral);\n  }\n  function goNeutral(){\n    [bubble,dockFeel].forEach(function(el){ if(!el)return;\n      el.style.setProperty("--mood","#8FAEC1"); el.textContent="·"; el.classList.remove("pop"); });\n    if(bubble)bubble.classList.add("is-neutral");\n    if(droidart)droidart.style.setProperty("--mood","#31465c");\n    if(dockAv)dockAv.style.setProperty("--mood","#31465c");\n    if(bigname)bigname.style.setProperty("--mood","#31465c");\n    if(dockNm)dockNm.style.setProperty("--mood","#31465c");\n  }\n  function setState(on,name,type){\n    var txt=on?("LISTENING · "+(LABELS[type]||"")):"OFFLINE";\n    if(dockNm&&name)dockNm.textContent=name;\n    if(bigname&&name)bigname.textContent=name;\n    [dockSt,bigst].forEach(function(w){ if(!w)return; var t=w.querySelector(".t"); if(t)t.textContent=txt; });\n    if(core){ var ct=core.querySelector(".t"); if(ct)ct.textContent=on?"CORE ONLINE":"CORE OFFLINE"; }\n    var dots=document.querySelectorAll(".ky-dot");\n    for(var i=0;i<dots.length;i++){ dots[i].style.background=on?"var(--success)":"var(--muted)";\n      dots[i].style.boxShadow=on?"0 0 6px var(--success)":"none"; }\n    if(!on)goNeutral();\n  }\n  function poll(){\n    fetch(URL,{cache:"no-store"}).then(function(r){ if(!r.ok)throw 0; return r.json(); })\n      .then(function(s){\n        var on=s.connected!==false;\n        setChassis(s.droid_type);\n        setState(on,s.droid_name,s.droid_type);\n        if(on){ renderLog(s.recent); }\n      }).catch(function(){ setState(false); });\n  }\n  setChassis(window.__KYBER_DROID_TYPE||"R");\n  var __now=Date.now()/1000; var DEMO=[{ts:__now-40,heard:"Hey, you awake?"},{ts:__now-38,emotion:"curious"},{ts:__now-22,heard:"Do a little dance"},{ts:__now-20,gesture:"expressive_dance"},{ts:__now-19,emotion:"happy"},{ts:__now-6,heard:"Good droid"},{ts:__now-5,emotion:"excited"}]; if(location.search.indexOf("demo")>=0){ setState(true,(dockNm&&dockNm.textContent)||"Nub",window.__KYBER_DROID_TYPE||"R"); renderLog(DEMO); } else { poll(); setInterval(poll,1500); }\n  var open=function(){sheet.classList.add("open");backdrop.classList.add("show");};\n  var close=function(){sheet.classList.remove("open");backdrop.classList.remove("show");};\n  dock.onclick=open; sheetHead.onclick=close; backdrop.onclick=close;\n  keybtn.onclick=function(e){e.stopPropagation();dkey.classList.toggle("show");};\n  document.addEventListener("click",function(e){\n    if(dkey.classList.contains("show")&&!dkey.contains(e.target)&&e.target!==keybtn)dkey.classList.remove("show");\n  });\n})();\n</script>'
 
 def _read_dock_context():
     from dotenv import dotenv_values as _dv
@@ -2829,9 +2956,12 @@ def apply_new_chrome(html):
         'Behavioral Engine Routines -- Open Source Project</p></div>', "")
     html = html.replace("</head>", NEW_CHROME_STYLE + "\n</head>", 1)
     name, dtype, mood_emoji = _read_dock_context()
+    import glob as _glob
+    _has_photo = bool(_glob.glob(os.path.join(PROJECT_DIR, "droid_photo.*")))
     data_script = ('<script>window.__KYBER_CHASSIS_SVG=' + _CHASSIS_SVG_JSON +
                    ';window.__KYBER_MOOD_EMOJI=' + json.dumps(mood_emoji) +
-                   ';window.__KYBER_DROID_TYPE=' + json.dumps(dtype) + ';</script>')
+                   ';window.__KYBER_DROID_TYPE=' + json.dumps(dtype) +
+                   ';window.__KYBER_HAS_PHOTO=' + ('true' if _has_photo else 'false') + ';</script>')
     dock = _DOCK_MARKUP.replace("__NAME__", _esc(name))
     html = html.replace("</body>", data_script + "\n" + dock + "\n" + DOCK_SCRIPT + "\n</body>", 1)
     return html
@@ -3035,7 +3165,7 @@ async function pollReady() {{
   pollCount++;
   if (pollCount === 13 && !backendReady) {{
     // ~90s of holding with nothing happening -- offer a manual out rather
-    // than leaving Kalvin staring at a stuck-looking screen.
+    // than leaving the owner staring at a stuck-looking screen.
     document.getElementById('waitNote').classList.add('show');
   }}
   checkDone();
@@ -3325,6 +3455,215 @@ class MainframeHandler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         global mic_stream
+        # --- Droid photo (holo-transmission avatar) --------------------------
+        # Upload a photo of the user's OWN droid; it becomes the app-wide avatar
+        # (their actual unit -- paint, mods and all -- so no per-component art is
+        # ever needed, and nothing of Disney's is shipped). One active photo for
+        # now (single-droid env model); generalizes to per-profile later. Stored
+        # in PROJECT_DIR as droid_photo.<ext>. The browser sends it as a base64
+        # data-URL over the same text/JSON POST convention every other route here
+        # uses -- no multipart to parse (and cgi.FieldStorage is gone in 3.13+).
+        if self.path == "/droid_photo" or self.path.startswith("/droid_photo?"):
+            _pname, _pdt, _pme = _read_dock_context()
+            self._send_html(("""<!doctype html>
+<html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Holo Identification</title>
+<style>
+ :root{ --void:#051222; --deep:#0d1726; --panel:#203955; --edge:#394D6B; --dim:#1B3048;
+   --blue:#00a8ff; --text:#eef1f7; --muted:#8FAEC1; --gold:#ECDBC5; --goldb:#C79C72; --success:#2ecc71; --mood:#ffcf5c;
+   --fh:'Quicksand','Century Gothic',system-ui,sans-serif; --fm:'Space Mono',ui-monospace,monospace; }
+ *{box-sizing:border-box}
+ body{margin:0;min-height:100vh;background:radial-gradient(circle at 50% -10%, var(--deep), var(--void) 55%);color:var(--text);font-family:var(--fh);display:flex;align-items:center;justify-content:center;padding:24px}
+ .wrap{width:100%;max-width:620px}
+ .head{font-family:var(--fh);font-weight:700;font-size:19px;letter-spacing:.05em;text-transform:uppercase;color:var(--gold);text-align:center;text-shadow:0 0 16px rgba(236,219,197,.25)}
+ .head b{color:var(--gold);text-shadow:0 0 16px var(--mood)}
+ .card{margin-top:18px;background:var(--panel);border:1px solid var(--edge);border-radius:16px;padding:22px}
+ .drop{display:block;border:1.5px dashed var(--edge);border-radius:14px;padding:40px 20px;text-align:center;color:var(--muted);cursor:pointer;background:rgba(255,255,255,.02)}
+ .drop.hi{border-color:var(--blue);background:rgba(0,168,255,.05)}
+ .drop .ic{font-size:34px;color:var(--blue);opacity:.85}
+ .drop .t{font-weight:700;color:var(--text);margin-top:8px}
+ .drop .s{font-size:12px;margin-top:4px}
+ .tip{text-align:center;font-size:12px;color:var(--muted);margin-top:14px}
+ .editrow{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:center}
+ .stage{position:relative;width:100%;aspect-ratio:1;border-radius:14px;overflow:hidden;border:1px solid var(--edge);background:#0a1a2c;touch-action:none;cursor:grab}
+ .stage.drag{cursor:grabbing}
+ .stage canvas{display:block;width:100%;height:100%;filter:grayscale(.42) saturate(.72) brightness(1.03) contrast(1.06)}
+ .stage::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,168,255,.13) 0,rgba(0,168,255,.13) 1px,transparent 1px,transparent 3px);mix-blend-mode:screen}
+ .stage .safe{position:absolute;inset:0;margin:10px;border:1px dashed rgba(0,168,255,.5);border-radius:50%;pointer-events:none}
+ .zoom{display:flex;align-items:center;gap:10px;margin-top:12px;color:var(--muted);font-size:12px}
+ .zoom input{flex:1;accent-color:var(--blue)}
+ .previews{display:flex;flex-direction:column;align-items:center;gap:12px}
+ .pvrow{display:flex;align-items:flex-end;gap:16px}
+ .pv{display:flex;flex-direction:column;align-items:center;gap:6px}
+ .pv .lb{font-family:var(--fm);font-size:9px;letter-spacing:.05em;color:var(--muted);text-transform:uppercase}
+ .holo{position:relative;overflow:hidden;background:#0a1a2c;border:1px solid var(--edge)}
+ .holo img{display:block;width:100%;height:100%;object-fit:cover;filter:grayscale(.42) saturate(.72) brightness(1.03) contrast(1.06)}
+ .holo::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,168,255,.13) 0,rgba(0,168,255,.13) 1px,transparent 1px,transparent 3px);mix-blend-mode:screen}
+ .hbig{width:104px;height:104px;border-radius:14px}
+ .hcirc{width:60px;height:60px;border-radius:50%}
+ .actions{display:flex;gap:10px;margin-top:20px}
+ .btn{flex:1;border:1px solid transparent;border-radius:12px;padding:13px;font-family:var(--fh);font-weight:700;font-size:14px;color:#fff;cursor:pointer;
+   background-image:linear-gradient(135deg,#1D4268,#0D2C4D),linear-gradient(135deg,var(--edge),var(--dim));background-origin:border-box;background-clip:padding-box,border-box}
+ .btn.sec{background:transparent;color:var(--muted);border:1px solid var(--edge)}
+ .btn:disabled{opacity:.45;cursor:default}
+ .msg{text-align:center;min-height:18px;margin-top:12px;font-size:13px;color:var(--muted)}
+ .hidden{display:none}
+ .backlink{display:inline-flex;align-items:center;gap:5px;color:var(--muted);text-decoration:none;font-family:var(--fh);font-weight:700;font-size:13px;letter-spacing:.02em;margin:0 0 14px 2px}
+ .backlink:hover{color:var(--gold)}
+ @media (max-width:520px){ .editrow{grid-template-columns:1fr} }
+</style></head>
+<body>
+ <div class="wrap">
+   <a class="backlink" href="/">&#8249; Mainframe</a>
+   <div class="head"><b>__NAME__</b> &mdash; Holo Identification</div>
+   <div class="card">
+     <div id="chooseState">
+       <label class="drop" id="drop">
+         <span class="ic">&#11014;</span>
+         <div class="t">Choose a photo</div>
+         <div class="s">or drag it here</div>
+         <input type="file" accept="image/*" id="file" class="hidden">
+       </label>
+       <div class="tip">Tip: plain background + good light.</div>
+     </div>
+     <div id="editState" class="hidden">
+       <div class="editrow">
+         <div>
+           <div class="stage" id="stage"><canvas id="cv"></canvas><div class="safe"></div></div>
+           <div class="zoom"><span>&minus;</span><input type="range" id="zoom" min="45" max="300" value="100"><span>+</span></div>
+         </div>
+         <div class="previews">
+           <div class="pvrow">
+             <div class="pv"><div class="holo hbig"><img id="pvBig" alt=""></div><span class="lb">holo</span></div>
+             <div class="pv"><div class="holo hcirc"><img id="pvCirc" alt=""></div><span class="lb">avatar</span></div>
+           </div>
+         </div>
+       </div>
+       <div class="actions">
+         <button class="btn sec" id="reset">Choose different</button>
+         <button class="btn" id="save">Save</button>
+       </div>
+     </div>
+     <div class="msg" id="msg"></div>
+   </div>
+ </div>
+<script>
+(function(){
+  var $=function(id){return document.getElementById(id);};
+  var fileInput=$('file'), drop=$('drop'), chooseState=$('chooseState'), editState=$('editState'),
+      cv=$('cv'), stage=$('stage'), zoom=$('zoom'), pvBig=$('pvBig'), pvCirc=$('pvCirc'),
+      saveBtn=$('save'), resetBtn=$('reset'), msg=$('msg');
+  var VIEW=280; cv.width=VIEW; cv.height=VIEW;
+  var ctx=cv.getContext('2d');
+  var img=null, base=0, cropSize=0, cx=0, cy=0, z=1;
+  function clampCenter(){
+    var half=cropSize/2;
+    if(cropSize>=img.width){ cx=img.width/2; } else { if(cx<half)cx=half; if(cx>img.width-half)cx=img.width-half; }
+    if(cropSize>=img.height){ cy=img.height/2; } else { if(cy<half)cy=half; if(cy>img.height-half)cy=img.height-half; }
+  }
+  var outCanvas=document.createElement('canvas'); outCanvas.width=512; outCanvas.height=512;
+  var outCtx=outCanvas.getContext('2d');
+  var LETTERBOX='#0a1a2c';
+  function drawInto(g, size, sx, sy, crop){
+    g.clearRect(0,0,size,size); g.fillStyle=LETTERBOX; g.fillRect(0,0,size,size);
+    var scale=size/crop;
+    var sx0=Math.max(0,sx), sy0=Math.max(0,sy);
+    var sx1=Math.min(img.width,sx+crop), sy1=Math.min(img.height,sy+crop);
+    var sw=sx1-sx0, sh=sy1-sy0;
+    if(sw<=0||sh<=0) return;
+    g.drawImage(img, sx0, sy0, sw, sh, (sx0-sx)*scale, (sy0-sy)*scale, sw*scale, sh*scale);
+  }
+  function currentDataURL(){
+    drawInto(outCtx, 512, cx-cropSize/2, cy-cropSize/2, cropSize);
+    return outCanvas.toDataURL('image/jpeg',0.9);
+  }
+  var pvTimer=null;
+  function updatePreviews(){
+    if(pvTimer)return; pvTimer=setTimeout(function(){ pvTimer=null;
+      var u=currentDataURL(); pvBig.src=u; pvCirc.src=u;
+    }, 30);
+  }
+  function draw(){
+    if(!img)return;
+    drawInto(ctx, VIEW, cx-cropSize/2, cy-cropSize/2, cropSize);
+    updatePreviews();
+  }
+  function loadFromDataURL(url){
+    var im=new Image();
+    im.onload=function(){
+      img=im; base=Math.min(img.width,img.height);
+      var maxDim=Math.max(img.width,img.height), fitCrop=maxDim*1.06, zMin=base/fitCrop;
+      cropSize=fitCrop; z=zMin;
+      cx=img.width/2; cy=img.height/2;
+      zoom.min=Math.floor(zMin*100); zoom.value=zoom.min;
+      clampCenter();
+      chooseState.classList.add('hidden'); editState.classList.remove('hidden');
+      saveBtn.disabled=false; msg.textContent='';
+      draw();
+    };
+    im.onerror=function(){ msg.textContent='Could not read that image.'; };
+    im.src=url;
+  }
+  fileInput.addEventListener('change', function(e){
+    var f=e.target.files[0]; if(!f)return;
+    var r=new FileReader(); r.onload=function(ev){ loadFromDataURL(ev.target.result); }; r.readAsDataURL(f);
+  });
+  ['dragover','dragenter'].forEach(function(ev){ drop.addEventListener(ev,function(e){e.preventDefault();drop.classList.add('hi');}); });
+  ['dragleave'].forEach(function(ev){ drop.addEventListener(ev,function(e){e.preventDefault();drop.classList.remove('hi');}); });
+  drop.addEventListener('drop', function(e){ e.preventDefault(); drop.classList.remove('hi'); var f=e.dataTransfer.files[0]; if(!f)return; var r=new FileReader(); r.onload=function(ev){loadFromDataURL(ev.target.result);}; r.readAsDataURL(f); });
+  zoom.addEventListener('input', function(){
+    if(!img)return; z=parseInt(zoom.value,10)/100; cropSize=base/z; clampCenter(); draw();
+  });
+  var dragging=false, lx=0, ly=0;
+  stage.addEventListener('pointerdown', function(e){ if(!img)return; dragging=true; lx=e.clientX; ly=e.clientY; stage.classList.add('drag'); try{stage.setPointerCapture(e.pointerId);}catch(_){} });
+  stage.addEventListener('pointermove', function(e){
+    if(!dragging)return;
+    var ddx=e.clientX-lx, ddy=e.clientY-ly; lx=e.clientX; ly=e.clientY;
+    var factor=cropSize/VIEW;
+    cx-=ddx*factor; cy-=ddy*factor; clampCenter(); draw();
+  });
+  stage.addEventListener('pointerup', function(){ dragging=false; stage.classList.remove('drag'); });
+  stage.addEventListener('pointercancel', function(){ dragging=false; stage.classList.remove('drag'); });
+  resetBtn.addEventListener('click', function(){
+    img=null; editState.classList.add('hidden'); chooseState.classList.remove('hidden'); fileInput.value=''; msg.textContent='';
+  });
+  saveBtn.addEventListener('click', function(){
+    if(!img)return; saveBtn.disabled=true; msg.textContent='Capturing\\u2026';
+    fetch('/droid_photo/upload',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({image:currentDataURL()})})
+      .then(function(r){return r.json();})
+      .then(function(d){ if(d.ok){ msg.textContent='Image capture complete.'; setTimeout(function(){ window.location.href='/'; }, 700); } else { msg.textContent='Error: '+(d.error||'unknown'); saveBtn.disabled=false; } })
+      .catch(function(err){ msg.textContent='Error: '+err; saveBtn.disabled=false; });
+  });
+})();
+</script>
+</body></html>""").replace("__NAME__", _esc(_pname)))
+            return
+        if self.path.startswith("/droid_photo/current"):
+            import glob as _glob
+            matches = sorted(_glob.glob(os.path.join(PROJECT_DIR, "droid_photo.*")))
+            if not matches:
+                self.send_response(404)
+                self.end_headers()
+                return
+            fpath = matches[0]
+            ext = os.path.splitext(fpath)[1].lower().lstrip(".")
+            ctype = {"jpg": "image/jpeg", "jpeg": "image/jpeg",
+                     "png": "image/png", "webp": "image/webp"}.get(ext, "application/octet-stream")
+            try:
+                with open(fpath, "rb") as _fh:
+                    _data = _fh.read()
+            except OSError:
+                self.send_response(404)
+                self.end_headers()
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(_data)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self._safe_write(_data)
+            return
         if self.path == "/setup/claim" or self.path.startswith("/setup/claim?"):
             # Release the Mainframe's own mic stream once we've moved past
             # Mic Check -- it's just a reassurance formality at that point,
@@ -3497,6 +3836,33 @@ class MainframeHandler(BaseHTTPRequestHandler):
         global mic_stream  # declared once here -- Python raises a SyntaxError
                            # if the same name gets `global`-declared separately
                            # in two sibling if-blocks within one function
+        if self.path == "/droid_photo/upload":
+            import base64 as _b64, glob as _glob
+            length = int(self.headers.get("Content-Length", 0))
+            body = self.rfile.read(length).decode("utf-8")
+            try:
+                payload = json.loads(body)
+                data_url = payload.get("image", "")
+                header, b64 = data_url.split(",", 1)       # data:image/png;base64,AAAA
+                mime = header.split(";")[0].split(":", 1)[1].strip().lower()
+                ext = {"image/jpeg": "jpg", "image/png": "png",
+                       "image/webp": "webp"}.get(mime)
+                if not ext:
+                    raise ValueError("unsupported image type: %r" % mime)
+                raw = _b64.b64decode(b64)
+                if not raw:
+                    raise ValueError("empty image")
+                for _old in _glob.glob(os.path.join(PROJECT_DIR, "droid_photo.*")):
+                    try:
+                        os.remove(_old)
+                    except OSError:
+                        pass
+                with open(os.path.join(PROJECT_DIR, "droid_photo." + ext), "wb") as _fh:
+                    _fh.write(raw)
+                self._send_json({"ok": True, "url": "/droid_photo/current"})
+            except Exception as _e:
+                self._send_json({"ok": False, "error": str(_e)})
+            return
         if self.path == "/setup/mic_recheck":
             # The actual bug behind "Recheck does nothing": this used to
             # only reopen when mic_stream was None. But if the intended mic
@@ -3642,7 +4008,7 @@ class MainframeHandler(BaseHTTPRequestHandler):
             # one) and clean up OS-level Bluetooth pairings via bluetoothctl.
             # Neither applies here: PC's config.py has no API keys at all
             # (local Ollama + faster-whisper), and droids don't get OS-paired
-            # on PC the way Kalvin already corrected me on. So this just
+            # on PC the way the owner already corrected me on. So this just
             # backs up .env (same safety net Pi uses) and wipes it clean.
             import shutil
             import time as _time
@@ -3946,7 +4312,7 @@ class MainframeHandler(BaseHTTPRequestHandler):
             # No restart needed -- unlike Pi, kyber_core.py isn't a
             # persistent service and doesn't need the droid power-cycled to
             # pick up new values. New values just take effect next time the
-            # brain actually (re)starts, matching Kalvin's own call on this.
+            # brain actually (re)starts, matching the owner's own call on this.
             self.send_response(303)
             self.send_header("Location", "/")
             self.end_headers()

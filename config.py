@@ -6,7 +6,7 @@ with actual, editable config -- the same way kyber_core.py does on Pi.
 
 TRAIT_LINES, personality_summary(), and build_personality_block() below are
 lifted directly from kyber_core.py, not reinvented -- same sentences, same
-slider-to-text mapping, same 1-5 scale. Kalvin confirmed the Pi build has
+slider-to-text mapping, same 1-5 scale. the owner confirmed the Pi build has
 been frozen/stable since before PC work started, so this should be an exact
 match to what's actually running there.
 

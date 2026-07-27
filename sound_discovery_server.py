@@ -10,7 +10,7 @@ Rewritten with stdlib http.server instead of Pi's aiohttp, to match PC's
 existing convention (kyber_config_server.py and kyber_core.py's status
 server are both stdlib-only) rather than adding a new dependency.
 
-Two real fixes vs Pi's actual code, per Kalvin's own call:
+Two real fixes vs Pi's actual code, per the owner's own call:
 - /api/extend now actually exists -- the UI already calls it (the "Extend
   My Session" button), but Pi's server never registered that route at all.
 - api_status() now actually returns timeout_remaining -- the UI already
