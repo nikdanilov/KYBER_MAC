@@ -400,6 +400,15 @@ def _step_lang():
         _set("lang", state="done", pct=100, activity="Complete")
         return
 
+    # Clear stale *-partial* chunks from any aborted pull before retrying,
+    # otherwise Ollama can fail at the end trying to remove a missing chunk file.
+    blobs_dir = os.path.join(OLLAMA_MODELS_DIR, "blobs")
+    for partial in glob.glob(os.path.join(blobs_dir, "*-partial*")):
+        try:
+            os.remove(partial)
+        except OSError:
+            pass
+
     _set("lang", activity="Pulling model manifest")
     with requests.post(
         f"http://{OLLAMA_HOST}/api/pull",
