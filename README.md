@@ -102,6 +102,16 @@ When running as `KYBER.app`, all user data, config, and downloaded models live i
 ~/Library/Application Support/KYBER
 ```
 
+### Using an external SSD for models & Ollama
+
+To keep the ~5 GB Ollama runtime, Qwen model, and Whisper weights off your internal SSD, set `KYBER_RUNTIME_DIR` in your `.env` (or export it before launching):
+
+```bash
+KYBER_RUNTIME_DIR=/Volumes/MySSD/KYBER/runtime
+```
+
+You can also set `KYBER_DATA_DIR` to relocate all mutable KYBER config/state (`personality_maps/`, `.env`, worker handshakes).
+
 ### Opening an unsigned `KYBER.app`
 
 Because this is an unsigned community build, macOS Gatekeeper may warn on first launch. Either Right-click → **Open** in Finder, or remove the quarantine attribute in Terminal:

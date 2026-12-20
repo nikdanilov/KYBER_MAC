@@ -34,14 +34,13 @@ from dotenv import load_dotenv, set_key
 SOURCE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 # PROJECT_DIR is where ALL writable/mutable state lives: .env, personality_maps,
-# the downloaded Ollama runtime + models, and the *_result.json worker
-# handshakes. From source that's just the repo folder (self-contained dev).
-# Once bundled as KYBER.app, the app bundle sits in a read-only location like
-# /Applications -- so writable state goes to the standard per-user app-data
-# folder (~/Library/Application Support/KYBER on macOS): writable without admin
-# and preserved across app updates/reinstalls. Every process resolves the same
-# path here, so the file-based worker handshakes still line up.
-if getattr(sys, "frozen", False):
+# the downloaded Ollama runtime + models (unless overridden via
+# KYBER_RUNTIME_DIR), and the *_result.json worker handshakes.
+# Override the entire directory with KYBER_DATA_DIR.
+_env_data_dir = os.getenv("KYBER_DATA_DIR", "").strip()
+if _env_data_dir:
+    PROJECT_DIR = os.path.expanduser(_env_data_dir)
+elif getattr(sys, "frozen", False):
     if sys.platform == "darwin":
         PROJECT_DIR = os.path.join(
             os.path.expanduser("~"), "Library", "Application Support", "KYBER"

@@ -59,10 +59,12 @@ OLLAMA_VERSION = "0.31.2"
 OLLAMA_ARCHIVE_ASSET = "ollama-darwin.tgz"
 
 # ---------------------------------------------------------------------------
-# Where it all lives (self-contained under PROJECT_DIR/runtime)
+# Where it all lives (PROJECT_DIR/runtime by default, or KYBER_RUNTIME_DIR
+# to store Ollama + models on an external SSD)
 # ---------------------------------------------------------------------------
 
-RUNTIME_DIR = os.path.join(PROJECT_DIR, "runtime")
+_env_runtime = os.getenv("KYBER_RUNTIME_DIR", "").strip()
+RUNTIME_DIR = os.path.expanduser(_env_runtime) if _env_runtime else os.path.join(PROJECT_DIR, "runtime")
 OLLAMA_DIR = os.path.join(RUNTIME_DIR, "ollama")            # extracted runtime
 OLLAMA_MODELS_DIR = os.path.join(RUNTIME_DIR, "models", "ollama")
 WHISPER_DIR = os.path.join(RUNTIME_DIR, "models", "whisper")  # HF cache home
@@ -77,6 +79,7 @@ def configure_env():
     Reused by tray_shell so kyber_core's own whisper/Ollama use the same store."""
     os.makedirs(OLLAMA_MODELS_DIR, exist_ok=True)
     os.makedirs(WHISPER_DIR, exist_ok=True)
+    os.environ["KYBER_RUNTIME_DIR"] = RUNTIME_DIR
     os.environ["OLLAMA_MODELS"] = OLLAMA_MODELS_DIR
     os.environ["OLLAMA_HOST"] = OLLAMA_HOST
     os.environ["HF_HOME"] = WHISPER_DIR
