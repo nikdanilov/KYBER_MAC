@@ -2604,11 +2604,13 @@ async def _ble_main(emotion_queue, status_queue, keyword_queue):
     # /status handler (the Com Uplink dock polls it), so a model or name change
     # saved from the Mainframe shows up without a brain restart -- matching how
     # get_droid_type() already live-reloads the model for the movement logic.
+    _prof = getattr(droid, "profile", None)
+    _droid_addr = str(getattr(_prof, "address", _prof) or DROID_MAC or "")
     status_ref = {
         "connected": True, "listening": False, "glitched": False, "mic_rms": 0,
         "mapper_active": False, "activation_suppress_until": 0.0, "hotel_mode_active": False,
         "mic_ready": False, "mic_gate_until": 0.0,
-        "droid_mac": getattr(droid, "profile", DROID_MAC or ""),
+        "droid_mac": _droid_addr,
         "droid_name": DROID_NAME,
         "droid_type": DROID_TYPE,
         # Live Com Uplink feed (v0.86.1): the mood the brain last chose, the
