@@ -1,49 +1,28 @@
 """
-tray_shell.py -- the real tray + window shell, evolved from
-tray_shell_test.py now that there's an actual Mainframe (kyber_config_server.py)
-and brain (kyber_core.py) to wrap instead of placeholder HTML.
+tray_shell.py -- the native macOS menu bar + pywebview shell for KYBER Mac.
 
 Two modes:
   "onboarding" -- ONBOARDING_COMPLETE isn't set in .env yet. Launches the
                   Mainframe (kyber_config_server.py) as a subprocess, shows
-                  the window pointed at its real wizard (starting at
-                  /setup/welcome), and watches .env in the background for
-                  ONBOARDING_COMPLETE to flip on.
-  "running"   -- ONBOARDING_COMPLETE is already set (either it just flipped,
-                  or this is a later launch after setup was already done).
-                  Launches kyber_core.py directly and polls its live status
-                  endpoint (see kyber_core.py's own module docstring on the
-                  status server) to drive the tray icon automatically --
-                  replacing the old test file's manual "Set: Idle/Listening/
-                  Glitched" menu items with the real thing.
+                  the window pointed at its wizard (/setup/start), and watches
+                  .env in the background for BRAIN_LAUNCH_REQUESTED.
+  "running"   -- ONBOARDING_COMPLETE is already set. Launches kyber_core.py
+                  directly and polls its live status endpoint (port 5010) to
+                  update the macOS menu bar icon automatically (blue=idle,
+                  green=listening, red=glitched).
 
-Mic ownership handoff: kyber_config_server.py's own /setup/finish route
-(not this file) is responsible for releasing its mic stream before
-ONBOARDING_COMPLETE gets set -- see that route's comments. This file just
-watches for the flag; it doesn't need to coordinate the mic itself.
+macOS menu bar architecture:
+  Replaces pystray with native AppKit NSStatusBar via PyObjC, running directly
+  on pywebview's Cocoa main thread (dispatched via PyObjCTools.AppHelper). That
+  avoids the macOS NSWindow / Cocoa main-thread conflict you get when running a
+  separate tray event loop in a background thread.
 
-Icon images are the real KYBER hexagon logo (the same LOGO_SVG used
-throughout kyber_config_server.py's pages), rasterized once and tinted per
-state -- idle=muted blue-gray, glitched=red, both a flat recolor of the
-mark; listening keeps the logo's actual two-tone gold+blue brand colors
-unmodified, since "listening" is the droid's ordinary active state. Swapped
-in as three base64 PNGs baked in at build time (see _ICON_*_B64 below)
-rather than adding a runtime SVG-rasterization dependency (cairosvg/etc
-need a native Cairo install, exactly the kind of Windows dependency pain
-this project has hit before with bluezero/dbus-python) -- this stays a
-pure asset change with zero new pip requirements.
-
-Windows-specific shutdown note: kyber_core.py spawns its own two
-multiprocessing children (BLE + Whisper). A plain Popen.terminate() on
-Windows calls TerminateProcess(), which does NOT give kyber_core.py's own
-KeyboardInterrupt handler a chance to run -- meaning its ble_proc/
-whisper_proc could be orphaned, and the droid connection wouldn't get a
-clean disconnect(). Instead, kyber_core.py is launched with
-CREATE_NEW_PROCESS_GROUP, and stopped by sending CTRL_BREAK_EVENT to that
-group -- Windows delivers that as a real KeyboardInterrupt to processes in
-the group, which is exactly what kyber_core.py's existing
-`except KeyboardInterrupt` teardown (disconnect + terminate both children)
-is already written to handle. Not yet verified on real hardware.
+macOS shutdown note:
+  kyber_core.py spawns its own two multiprocessing children (BLE + Whisper).
+  Every subprocess is launched in its own POSIX session/process group
+  (`start_new_session=True`), and shutdown signals the whole process group
+  (SIGINT -> wait -> SIGTERM -> wait -> SIGKILL) so the droid disconnects
+  cleanly and no child processes are left orphaned.
 
 Run directly:
     python tray_shell.py
@@ -51,7 +30,6 @@ Run directly:
 
 from threading import Thread
 import base64
-import io
 import os
 import signal
 import subprocess
@@ -60,8 +38,17 @@ import time
 
 import requests
 import webview
-from PIL import Image
-from pystray import Icon, Menu, MenuItem
+
+from AppKit import (
+    NSApplication,
+    NSImage,
+    NSMenu,
+    NSMenuItem,
+    NSStatusBar,
+    NSVariableStatusItemLength,
+)
+from Foundation import NSData, NSObject, NSMakeSize
+from PyObjCTools import AppHelper
 
 from config import ENV_PATH, PROJECT_DIR, relaunch_command
 
@@ -78,18 +65,16 @@ STATUS_POLL_INTERVAL = 1.0
 ONBOARDING_FLAG_POLL_INTERVAL = 1.0
 
 
-def _load_icon(b64_png: str) -> Image.Image:
-    """Decodes one of the baked-in base64 PNGs below into a PIL Image pystray
-    can use directly. The PNGs are the new KYBER crystal mark (a solid
-    stencil-cut silhouette, not thin separate line strokes like the old
-    hexagon logo used to be) -- rasterized once and recolored per tray
-    state using a Jedi-lightsaber trio: blue for idle, green for listening,
-    red for glitched. The old hexagon-logo icons fragmented into disconnected
-    specks at real Windows tray size (16px) and didn't read as distinct
-    states; this shape stays a single solid blob down to 16px. See the
-    module docstring for why this is baked-in data rather than an SVG
-    rasterized at runtime."""
-    return Image.open(io.BytesIO(base64.b64decode(b64_png))).convert("RGBA")
+def _make_nsimage(b64_png: str) -> NSImage:
+    """Decodes one of the baked-in 64x64 base64 PNGs into a crisp 18x18 pt
+    Retina NSImage for the macOS menu bar. setTemplate_(False) preserves the
+    Jedi-lightsaber state colors (blue=idle, green=listening, red=glitched)."""
+    raw = base64.b64decode(b64_png)
+    data = NSData.dataWithBytes_length_(raw, len(raw))
+    img = NSImage.alloc().initWithData_(data)
+    img.setSize_(NSMakeSize(18.0, 18.0))
+    img.setTemplate_(False)
+    return img
 
 
 # 64x64 PNG, KYBER crystal mark filled #00a8ff (brand blue -- idle)
@@ -107,18 +92,91 @@ _ICON_GLITCHED_B64 = (
     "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"
 )
 
-ICON_IDLE = _load_icon(_ICON_IDLE_B64)
-ICON_LISTENING = _load_icon(_ICON_LISTENING_B64)
-ICON_GLITCHED = _load_icon(_ICON_GLITCHED_B64)
+# Strong module-level references so PyObjC/Python never garbage-collect the
+# macOS menu bar objects while the Cocoa event loop holds them.
+_status_item = None
+_status_menu = None
+_menubar_delegate = None
+_ns_icons = {}
 
 window = None
-icon = None
 
 config_server_proc = None
 kyber_core_proc = None
 
 mode = "onboarding"  # or "running", flips once ONBOARDING_COMPLETE is seen
 _shutting_down = False
+
+
+class _MenuBarDelegate(NSObject):
+    """Objective-C target for native macOS NSStatusBar menu items."""
+
+    def openMainframe_(self, sender):
+        if window is not None:
+            try:
+                NSApplication.sharedApplication().activateIgnoringOtherApps_(True)
+                window.show()
+            except Exception as e:
+                print(f"[MENUBAR] Could not show Mainframe window: {e}", flush=True)
+
+    def quitApp_(self, sender):
+        Thread(target=on_exit, daemon=True).start()
+
+
+def _setup_menubar():
+    """Creates the NSStatusBar item and menu. MUST run on Cocoa's main thread."""
+    global _status_item, _status_menu, _menubar_delegate, _ns_icons
+
+    _ns_icons = {
+        "idle": _make_nsimage(_ICON_IDLE_B64),
+        "listening": _make_nsimage(_ICON_LISTENING_B64),
+        "glitched": _make_nsimage(_ICON_GLITCHED_B64),
+    }
+
+    _menubar_delegate = _MenuBarDelegate.alloc().init()
+    _status_item = NSStatusBar.systemStatusBar().statusItemWithLength_(
+        NSVariableStatusItemLength
+    )
+    btn = _status_item.button()
+    if btn is not None:
+        btn.setImage_(_ns_icons["idle"])
+        btn.setToolTip_("KYBER -- starting up")
+
+    _status_menu = NSMenu.alloc().init()
+    open_item = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(
+        "Open Mainframe", "openMainframe:", ""
+    )
+    open_item.setTarget_(_menubar_delegate)
+    _status_menu.addItem_(open_item)
+    _status_menu.addItem_(NSMenuItem.separatorItem())
+
+    quit_item = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(
+        "Quit KYBER", "quitApp:", "q"
+    )
+    quit_item.setTarget_(_menubar_delegate)
+    _status_menu.addItem_(quit_item)
+
+    _status_item.setMenu_(_status_menu)
+
+
+def _update_menubar_state(new_state: str):
+    """Updates the NSStatusBar icon & tooltip. Dispatched onto main thread."""
+    if _status_item is None or new_state not in _ns_icons:
+        return
+    btn = _status_item.button()
+    if btn is not None:
+        btn.setImage_(_ns_icons[new_state])
+        btn.setToolTip_(f"KYBER -- {new_state}")
+
+
+def _remove_menubar():
+    global _status_item
+    if _status_item is not None:
+        try:
+            NSStatusBar.systemStatusBar().removeStatusItem_(_status_item)
+        except Exception:
+            pass
+        _status_item = None
 
 
 class OnboardingAPI:
@@ -179,15 +237,53 @@ def onboarding_already_complete() -> bool:
     return dotenv_values(ENV_PATH).get("ONBOARDING_COMPLETE") == "1"
 
 
+def _terminate_process_group(proc, label: str, sigint_timeout: float = 8.0, sigterm_timeout: float = 2.0):
+    """Cleanly stop a subprocess launched with start_new_session=True,
+    signaling its entire POSIX process group so children are never orphaned."""
+    if proc is None or proc.poll() is not None:
+        return
+    pid = proc.pid
+    try:
+        pgid = os.getpgid(pid)
+    except ProcessLookupError:
+        return
+
+    try:
+        os.killpg(pgid, signal.SIGINT)
+        proc.wait(timeout=sigint_timeout)
+        return
+    except Exception:
+        pass
+
+    if proc.poll() is None:
+        try:
+            os.killpg(pgid, signal.SIGTERM)
+            proc.wait(timeout=sigterm_timeout)
+            return
+        except Exception:
+            pass
+
+    if proc.poll() is None:
+        try:
+            print(f"[SHELL] {label} did not exit cleanly; sending SIGKILL.", flush=True)
+            os.killpg(pgid, signal.SIGKILL)
+            proc.wait(timeout=2.0)
+        except Exception:
+            pass
+
+
 def launch_config_server():
     global config_server_proc
-    config_server_proc = subprocess.Popen(relaunch_command("mainframe"), cwd=PROJECT_DIR)
+    config_server_proc = subprocess.Popen(
+        relaunch_command("mainframe"),
+        cwd=PROJECT_DIR,
+        start_new_session=True,
+    )
 
 
 def stop_config_server():
     global config_server_proc
-    if config_server_proc is not None and config_server_proc.poll() is None:
-        config_server_proc.terminate()
+    _terminate_process_group(config_server_proc, "Mainframe", sigint_timeout=2.0, sigterm_timeout=2.0)
     config_server_proc = None
 
 
@@ -201,48 +297,19 @@ def launch_kyber_core():
     try:
         provisioning.ensure_ollama_running()
     except Exception as e:
-        print(f"[TRAY] Could not start Ollama: {e}", flush=True)
-    # CREATE_NEW_PROCESS_GROUP -- see module docstring. Needed so a later
-    # CTRL_BREAK_EVENT can target this process (and the children it spawns)
-    # cleanly instead of a hard kill.
+        print(f"[SHELL] Could not start Ollama: {e}", flush=True)
+    # start_new_session=True puts kyber_core (and its spawned BLE/Whisper
+    # children) in their own process group for clean SIGINT/SIGTERM teardown.
     kyber_core_proc = subprocess.Popen(
         relaunch_command("core"),
         cwd=PROJECT_DIR,
-        creationflags=subprocess.CREATE_NEW_PROCESS_GROUP,
+        start_new_session=True,
     )
 
 
 def stop_kyber_core():
     global kyber_core_proc
-    if kyber_core_proc is None or kyber_core_proc.poll() is not None:
-        kyber_core_proc = None
-        return
-    pid = kyber_core_proc.pid
-    try:
-        # Give the brain a chance to shut down cleanly first (disconnect the
-        # droid, reap its own children) via CTRL_BREAK.
-        kyber_core_proc.send_signal(signal.CTRL_BREAK_EVENT)
-        kyber_core_proc.wait(timeout=10)
-    except Exception:
-        pass
-    # Then sweep the whole process tree. A plain terminate() is TerminateProcess
-    # on Windows, which kills ONLY the brain's top process and orphans its
-    # Whisper + BLE multiprocessing children -- they linger as leftover
-    # "background processes". taskkill /T kills the entire tree, so nothing is
-    # left behind. Idempotent: a harmless no-op if the brain already exited
-    # cleanly above, and it also stops the old brain's children from orphaning
-    # during a mid-session droid switch (which calls this too).
-    try:
-        subprocess.run(
-            ["taskkill", "/F", "/T", "/PID", str(pid)],
-            creationflags=subprocess.CREATE_NO_WINDOW,
-            timeout=10, capture_output=True,
-        )
-    except Exception:
-        try:
-            kyber_core_proc.terminate()
-        except Exception:
-            pass
+    _terminate_process_group(kyber_core_proc, "kyber_core", sigint_timeout=8.0, sigterm_timeout=2.0)
     kyber_core_proc = None
 
 
@@ -314,59 +381,65 @@ def poll_status_loop():
         else:
             new_state = "idle"
 
-        if new_state != current_state and icon is not None:
+        if new_state != current_state and _status_item is not None:
             current_state = new_state
-            icon.icon = {"idle": ICON_IDLE, "listening": ICON_LISTENING, "glitched": ICON_GLITCHED}[new_state]
-            icon.title = f"KYBER -- {new_state}"
+            AppHelper.callAfter(_update_menubar_state, new_state)
 
         time.sleep(STATUS_POLL_INTERVAL)
 
 
 # ---------------------------------------------------------------------------
-# Tray menu + window
+# Menu bar lifecycle + window
 # ---------------------------------------------------------------------------
 
-def on_open(icon, item):
-    window.show()
-
-
-def on_exit(icon, item):
+def on_exit(*_args):
     global _shutting_down
+    if _shutting_down:
+        return
     _shutting_down = True
-    icon.stop()
+    AppHelper.callAfter(_remove_menubar)
     stop_kyber_core()
     stop_config_server()
     provisioning.stop_ollama()
-    window.destroy()
-    # Same "can not completely exit" workaround tray_shell_test.py already
-    # documented -- give WebView2/Chromium a moment to tear down before the
-    # hard exit forces things regardless.
+    if window is not None:
+        try:
+            window.destroy()
+        except Exception:
+            pass
     time.sleep(0.3)
     os._exit(0)
 
 
 def on_closing():
-    Thread(target=window.hide, daemon=True).start()
+    if window is not None:
+        Thread(target=window.hide, daemon=True).start()
     return False
 
 
+def _on_webview_ready():
+    AppHelper.callAfter(_setup_menubar)
+    Thread(target=poll_status_loop, daemon=True).start()
+
+
+def _install_signal_handlers():
+    def _handle(signum, frame):
+        Thread(target=on_exit, daemon=True).start()
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        try:
+            signal.signal(sig, _handle)
+        except Exception:
+            pass
+
+
 def main():
-    global window, icon, mode
+    global window, mode
+
+    _install_signal_handlers()
 
     # Point Ollama + HuggingFace at the self-contained runtime folder before any
     # child process starts, so everything (this app, kyber_core, its Whisper
-    # child) shares the same model store next to the exe.
+    # child) shares the same model store under ~/Library/Application Support/KYBER.
     provisioning.configure_env()
-
-    menu = Menu(
-        MenuItem("Open Mainframe", on_open, default=True),
-        Menu.SEPARATOR,
-        MenuItem("Quit", on_exit),
-    )
-
-    icon = Icon("KYBER", ICON_IDLE, "KYBER -- starting up", menu=menu)
-    Thread(target=icon.run, daemon=True).start()
-    Thread(target=poll_status_loop, daemon=True).start()
 
     if onboarding_already_complete():
         mode = "running"
@@ -376,12 +449,7 @@ def main():
         # re-onboard needs the brain relaunched for the new droid, and the
         # watcher is what does that (stop old brain -> launch new).
         Thread(target=watch_for_brain_launch_request, daemon=True).start()
-        # Safe to run both now -- kyber_config_server.py's own main() skips
-        # starting its mic stream whenever ONBOARDING_COMPLETE is set, so
-        # there's no device-contention risk with kyber_core.py's Whisper
-        # process. Window starts hidden, pointed at the real home dashboard,
-        # available via "Open Mainframe" whenever wanted.
-        time.sleep(1)  # same startup-race buffer as the onboarding branch
+        time.sleep(1)  # startup-race buffer for Mainframe HTTP server
         window = webview.create_window(
             "KYBER",
             url=f"http://127.0.0.1:{MAINFRAME_PORT}/",
@@ -392,9 +460,6 @@ def main():
         launch_config_server()
         Thread(target=watch_for_brain_launch_request, daemon=True).start()
         time.sleep(1)  # give the Mainframe's HTTP server a moment to bind
-                       # its port before pointing a window at it -- same
-                       # fixed-sleep approach kyber_core.py's own mapper API
-                       # startup already uses for the same kind of race
         window = webview.create_window(
             "KYBER Setup",
             url=f"http://127.0.0.1:{MAINFRAME_PORT}/setup/start",
@@ -404,8 +469,8 @@ def main():
 
     window.events.closing += on_closing
 
-    print("KYBER tray running. Right-click the tray icon for options.")
-    webview.start()
+    print("KYBER Mac menu bar running. Click the KYBER icon in the menu bar for options.")
+    webview.start(func=_on_webview_ready)
     print("webview.start() returned -- app fully exited.")
 
 

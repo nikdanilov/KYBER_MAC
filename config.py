@@ -1,8 +1,8 @@
 """
-config.py -- KYBER PC's real configuration layer: .env loading, droid
-identity, and the personality trait system. This replaces the hardcoded
-stand-ins used throughout the earlier test scripts (kyber_pc_test.py etc.)
-with actual, editable config -- the same way kyber_core.py does on Pi.
+config.py -- KYBER Mac's real configuration layer: .env loading, droid
+identity, and the personality trait system. This provides editable config
+stored locally on macOS (~/Library/Application Support/KYBER when bundled as
+KYBER.app, or the repo folder when running from source).
 
 TRAIT_LINES, personality_summary(), and build_personality_block() below are
 lifted directly from kyber_core.py, not reinvented -- same sentences, same
@@ -36,16 +36,25 @@ SOURCE_DIR = os.path.dirname(os.path.abspath(__file__))
 # PROJECT_DIR is where ALL writable/mutable state lives: .env, personality_maps,
 # the downloaded Ollama runtime + models, and the *_result.json worker
 # handshakes. From source that's just the repo folder (self-contained dev).
-# Once installed, the exe may sit anywhere the user chose -- including a
-# read-only spot like Program Files -- so writable state instead goes to the
-# per-user app-data folder (%LocalAppData%\KYBER): the standard Windows home for
-# large downloaded data and mutable config, writable without admin and safe
-# across app updates/reinstalls. Every process resolves the same path here, so
-# the file-based worker handshakes still line up.
+# Once bundled as KYBER.app, the app bundle sits in a read-only location like
+# /Applications -- so writable state goes to the standard per-user app-data
+# folder (~/Library/Application Support/KYBER on macOS): writable without admin
+# and preserved across app updates/reinstalls. Every process resolves the same
+# path here, so the file-based worker handshakes still line up.
 if getattr(sys, "frozen", False):
-    _appdata = os.environ.get("LOCALAPPDATA") or os.path.join(
-        os.path.expanduser("~"), "AppData", "Local")
-    PROJECT_DIR = os.path.join(_appdata, "KYBER")
+    if sys.platform == "darwin":
+        PROJECT_DIR = os.path.join(
+            os.path.expanduser("~"), "Library", "Application Support", "KYBER"
+        )
+    elif os.name == "nt":
+        _appdata = os.environ.get("LOCALAPPDATA") or os.path.join(
+            os.path.expanduser("~"), "AppData", "Local"
+        )
+        PROJECT_DIR = os.path.join(_appdata, "KYBER")
+    else:
+        PROJECT_DIR = os.path.join(
+            os.path.expanduser("~"), ".local", "share", "KYBER"
+        )
 else:
     PROJECT_DIR = SOURCE_DIR
 os.makedirs(PROJECT_DIR, exist_ok=True)
@@ -61,9 +70,9 @@ def _bundle_dir() -> str:
 
 def _read_version() -> str:
     """Single source of truth for the app version -- the VERSION file, which is
-    bundled with the app AND read by the installer (KYBER_Setup.iss) at compile
-    time, so the page footers and the installer version can never drift apart.
-    Bump the version by editing that one file."""
+    bundled with the app AND read by KYBER.spec at build time, so the page
+    footers and app bundle metadata can never drift apart. Bump the version by
+    editing that one file."""
     try:
         with open(os.path.join(_bundle_dir(), "VERSION"), encoding="utf-8") as f:
             return f.read().strip()
@@ -158,6 +167,13 @@ def _total_ram_gb() -> float:
             return stat.ullTotalPhys / (1024 ** 3)
         return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / (1024 ** 3)
     except Exception:
+        if sys.platform == "darwin":
+            try:
+                import subprocess
+                out = subprocess.check_output(["sysctl", "-n", "hw.memsize"], text=True).strip()
+                return int(out) / (1024 ** 3)
+            except Exception:
+                pass
         return 999.0
 
 
@@ -344,9 +360,10 @@ DEFAULT_EMOTION_MAP = {
 # ---------------------------------------------------------------------------
 # Every KYBER helper process is launched by re-invoking the SAME program with a
 # --mode flag. From source that's `python <script.py>`; once frozen it's
-# `KYBER.exe --mode <name>` (there's no python.exe to hand a script to). Both
-# tray_shell and kyber_config_server build their launch commands through this
-# one helper so the source path and the frozen path can never drift apart.
+# `KYBER.app/Contents/MacOS/KYBER --mode <name>` (there's no standalone python
+# binary inside the bundle to hand a script to). Both tray_shell and
+# kyber_config_server build their launch commands through this one helper so
+# the source path and the frozen path can never drift apart.
 
 _MODE_SCRIPTS = {
     "tray": "tray_shell.py",

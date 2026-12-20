@@ -1,35 +1,35 @@
 """
-main.py -- single frozen entry point for KYBER PC.
+main.py -- single frozen entry point for KYBER Mac.
 
-Once packaged by PyInstaller there is no python.exe to hand a script to, so
-every one of KYBER's processes -- the tray shell, the Mainframe config server,
-the kyber_core brain, and the one-shot BLE/mapper workers -- is reached by
-re-invoking the ONE frozen binary with a --mode flag. This file is that
-switchboard.
+Once packaged by PyInstaller into KYBER.app there is no standalone python
+binary to hand a script to, so every one of KYBER's processes -- the menu bar
+shell, the Mainframe config server, the kyber_core brain, and the one-shot
+BLE/mapper workers -- is reached by re-invoking the ONE frozen binary with a
+--mode flag. This file is that switchboard.
 
 Two things make it correct under a frozen build:
 
 1. multiprocessing.freeze_support() runs FIRST. kyber_core spawns its BLE and
-   Whisper children via multiprocessing; on Windows ("spawn") each child
-   re-executes this exe. freeze_support() detects that re-exec, runs the
+   Whisper children via multiprocessing; on macOS ("spawn") each child
+   re-executes this binary. freeze_support() detects that re-exec, runs the
    child's target, and exits -- so a spawned child never falls through to the
    argument parsing below (which would otherwise re-launch the whole app).
 
 2. Each mode imports its module lazily, inside its own branch. That preserves
    the exact process isolation the split-process design depends on: a
-   `--mode claim` process imports bleak but never the server's sounddevice/
-   numpy, and a `--mode mainframe` process imports neither bleak nor winrt.
+   `--mode claim` process imports bleak/CoreBluetooth but never the server's
+   sounddevice/numpy, and a `--mode mainframe` process never imports bleak.
 
 From source this file is optional -- `python tray_shell.py` and the individual
-worker scripts still run exactly as before. It exists so the frozen exe has a
-single, predictable entry point.
+worker scripts still run exactly as before. It exists so the frozen app bundle
+has a single, predictable entry point.
 
-    KYBER.exe                                    # defaults to the tray shell
-    KYBER.exe --mode mainframe
-    KYBER.exe --mode core
-    KYBER.exe --mode claim
-    KYBER.exe --mode claim_connect AA:BB:CC:DD:EE:FF
-    KYBER.exe --mode sound_mapper
+    KYBER.app/Contents/MacOS/KYBER                                     # menu bar shell
+    KYBER.app/Contents/MacOS/KYBER --mode mainframe
+    KYBER.app/Contents/MacOS/KYBER --mode core
+    KYBER.app/Contents/MacOS/KYBER --mode claim
+    KYBER.app/Contents/MacOS/KYBER --mode claim_connect <DEVICE_UUID>
+    KYBER.app/Contents/MacOS/KYBER --mode sound_mapper
 """
 
 import multiprocessing

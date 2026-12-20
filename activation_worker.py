@@ -1,9 +1,9 @@
 """
 activation_worker.py -- fires Disney's own DroidBayActivationSequence BLE
 script for the wizard's Activation step, as a genuinely separate process
-from kyber_config_server.py -- same reason claim_worker.py is one: bleak/
-winrt sharing a process with this server's sounddevice-based Mic Check
-reproduces the exact "Thread configured for Windows GUI but callbacks are
+from kyber_config_server.py -- same reason claim_worker.py is one: keeps
+bleak/CoreBluetooth isolated from the Mainframe server's sounddevice-based Mic
+Check process.
 not working" conflict kyber_core.py's two-process split was built to end.
 
 Scope: reconnect to the droid via a fresh scan (same approach as
@@ -41,6 +41,7 @@ from droiddepot.connection import DroidConnection
 from droiddepot.protocol import DisneyBLEManufacturerId
 from droiddepot.script import DroidScriptEngine, DroidScripts
 
+from ble_compat import format_ble_error, patch_droid_connection_for_macos
 from config import PROJECT_DIR
 
 RESULT_PATH = os.path.join(PROJECT_DIR, "activation_result.json")
@@ -71,12 +72,13 @@ async def discover_and_connect():
             for addr, (ble_device, adv_data) in devices.items():
                 mfr = adv_data.manufacturer_data or {}
                 if DisneyBLEManufacturerId.DroidManufacturerId in mfr:
-                    return DroidConnection(ble_device.address, mfr)
+                    return DroidConnection(ble_device, mfr)
             await asyncio.sleep(1)
     return None
 
 
 async def main():
+    patch_droid_connection_for_macos()
     write_result("activating")
 
     last_error = "Could not connect to the droid to activate it"
@@ -108,7 +110,7 @@ async def main():
             last_error = "Connection was cancelled"
             print(f"[{time.strftime('%H:%M:%S')}] [ACTIVATION] Attempt {attempt} cancelled", flush=True)
         except Exception as e:
-            last_error = str(e)
+            last_error = format_ble_error(e)
             print(f"[{time.strftime('%H:%M:%S')}] [ACTIVATION] Attempt {attempt} error:", flush=True)
             traceback.print_exc()
 

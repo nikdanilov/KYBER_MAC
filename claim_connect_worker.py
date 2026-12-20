@@ -1,17 +1,13 @@
 """
 claim_connect_worker.py -- connects to ONE specific droid chosen from
-claim_worker.py's scan results, verifies the connection, saves its MAC,
-disconnects. Separate process for the same reason claim_worker.py and
-activation_worker.py are: keeps bleak/winrt out of kyber_config_server.py's
-own process entirely.
+claim_worker.py's scan results, verifies the connection, saves its identifier
+(CoreBluetooth peripheral UUID on macOS), and disconnects. Separate process
+for the same reason claim_worker.py and activation_worker.py are: keeps
+bleak/CoreBluetooth out of kyber_config_server.py's own process entirely.
 
-Takes the target MAC as a command-line argument and does a fresh short
-scan filtered to that one address, rather than trying to connect purely
-by MAC with no live BleakDevice/advertisement data in hand -- that
-MAC-only path has never been verified against pyDroidDepot's actual
-DroidConnection constructor requirements (see the handoff notes on this),
-so this deliberately reuses the one scanning approach already proven to
-work, just filtered to a single target instead of taking the first match.
+Takes the target address/UUID as a command-line argument and does a fresh short
+scan filtered to that one peripheral so we pass the live BleakDevice directly
+to DroidConnection (recommended for CoreBluetooth on macOS).
 
 Writes its result to claim_connect_result.json in the same folder, which
 kyber_config_server.py's /setup/claim_connect route waits on synchronously
@@ -34,6 +30,7 @@ from bleak import BleakScanner
 from droiddepot.connection import DroidConnection
 from droiddepot.protocol import DisneyBLEManufacturerId
 
+from ble_compat import format_ble_error, patch_droid_connection_for_macos
 from config import PROJECT_DIR, update_env_values
 
 RESULT_PATH = os.path.join(PROJECT_DIR, "claim_connect_result.json")
@@ -63,11 +60,11 @@ async def find_and_connect(target_mac: str):
         while time.time() < deadline:
             devices = scanner.discovered_devices_and_advertisement_data
             for addr, (ble_device, adv_data) in devices.items():
-                if addr.upper() != target_mac:
+                if ble_device.address.upper() != target_mac:
                     continue
                 mfr = adv_data.manufacturer_data or {}
                 if DisneyBLEManufacturerId.DroidManufacturerId in mfr:
-                    return DroidConnection(ble_device.address, mfr)
+                    return DroidConnection(ble_device, mfr)
             await asyncio.sleep(1)
     return None
 
@@ -82,6 +79,7 @@ async def main(target_mac=None):
         write_result("not_found", error="No MAC address given")
         return
 
+    patch_droid_connection_for_macos()
     print(f"[{time.strftime('%H:%M:%S')}] [CLAIM_CONNECT] Worker started, looking for {target_mac}...", flush=True)
     write_result("connecting")
 
@@ -101,7 +99,7 @@ async def main(target_mac=None):
                 # stalled service-discovery can't hang forever.
                 await asyncio.wait_for(droid.connect(silent=True), timeout=CONNECT_TIMEOUT_SECONDS)
                 print(f"[{time.strftime('%H:%M:%S')}] [CLAIM_CONNECT] Connected successfully.", flush=True)
-                update_env_values({"DROID_MAC": target_mac})
+                update_env_values({"DROID_MAC": target_mac.upper()})
                 write_result("found")
                 try:
                     await droid.disconnect()
@@ -115,7 +113,7 @@ async def main(target_mac=None):
             last_error = "Connection was cancelled"
             print(f"[{time.strftime('%H:%M:%S')}] [CLAIM_CONNECT] Attempt {attempt} cancelled", flush=True)
         except Exception as e:
-            last_error = str(e)
+            last_error = format_ble_error(e)
             print(f"[{time.strftime('%H:%M:%S')}] [CLAIM_CONNECT] Attempt {attempt} error:", flush=True)
             traceback.print_exc()
 

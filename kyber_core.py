@@ -1,31 +1,13 @@
 """
-kyber_core.py -- KYBER's real PC brain: hear (Whisper) -> classify (Qwen3)
+kyber_core.py -- KYBER's real macOS brain: hear (Whisper) -> classify (Qwen3)
 -> physically REACT (real sound + dome movement on the connected droid) --
-while Beacon Relay's broadcast + scan roles run at the same time.
+while Beacon Relay's scanner runs at the same time.
 
-Renamed from kyber_pc_test.py now that it's wired to real config (config.py)
-instead of hardcoded stand-ins -- droid identity and personality now come
-from .env / personality_maps/, the same system kyber_core.py uses on Pi.
-
-TWO SEPARATE PROCESSES, not threads. History: this started as one process
-with everything on the main asyncio loop plus a background thread for
-Whisper/Qwen3. That kept hitting a "Thread is configured for Windows GUI
-but callbacks are not working" error from bleak's WinRT backend -- first at
-the initial scan, then again inside pyDroidDepot's internal reconnect scan,
-then a silent, traceback-less crash loading the Whisper model itself. Each
-fix (deferring imports, moving work to the main thread) solved that specific
-spot, and the same underlying conflict kept resurfacing somewhere else --
-heavy native Bluetooth/WinRT work and heavy native audio/ML work sharing one
-process's low-level Windows/COM state was fundamentally fragile, not any one
-specific line of code.
-
-The actual fix: separate OS processes. Each gets its own independent memory
-and COM state on Windows, so nothing either side does can touch the other at
-all. One process owns the droid connection and Beacon Relay's BLE roles; the
-other owns mic capture, Whisper, and Qwen3. They talk to each other through
-one plain multiprocessing.Queue -- the Whisper/Qwen3 process pushes a
-classified emotion (or "confused" for a glitch) onto it; the BLE process
-picks it up and actually plays the sound + dome movement on the droid.
+TWO SEPARATE PROCESSES, not threads. Keeping CoreBluetooth/bleak in one OS
+process and PortAudio/sounddevice/Whisper/Ollama HTTP calls in a second OS
+process keeps native Bluetooth delegates and native audio/ML state completely
+isolated from each other. They communicate through plain multiprocessing.Queue
+channels.
 
 Reaction logic (DEFAULT_EMOTION_MAP, dome movements, the sound+motor dispatch
 pattern) is lifted directly from kyber_core.py's real play_emotion(), not
@@ -59,6 +41,7 @@ import os
 import queue
 import random
 import re
+import signal
 import sys
 import threading
 import time
@@ -105,11 +88,6 @@ DroidCommandId = None
 DroidBluetoothCharacteristics = None
 int_to_hex = None
 DroidScripts = None
-BluetoothLEAdvertisement = None
-BluetoothLEAdvertisementPublisher = None
-BluetoothLEAdvertisementWatcher = None
-BluetoothLEManufacturerData = None
-DataWriter = None
 
 # Whisper / audio side
 np = None
@@ -120,8 +98,6 @@ WhisperModel = None
 def _import_ble_libs():
     global BleakScanner, BeaconDeviceTypes, decode_dbeacon, dbeacon_utils
     global DroidConnection, DisneyBLEManufacturerId, DroidScriptEngine, DroidScripts
-    global BluetoothLEAdvertisement, BluetoothLEAdvertisementPublisher
-    global BluetoothLEAdvertisementWatcher, BluetoothLEManufacturerData, DataWriter
     global DroidCommandId, DroidBluetoothCharacteristics, int_to_hex
 
     from bleak import BleakScanner as _BleakScanner
@@ -135,13 +111,9 @@ def _import_ble_libs():
     )
     from droiddepot.utils import int_to_hex as _int_to_hex
     from droiddepot.script import DroidScriptEngine as _DroidScriptEngine, DroidScripts as _DroidScripts
-    from winrt.windows.devices.bluetooth.advertisement import (
-        BluetoothLEAdvertisement as _BluetoothLEAdvertisement,
-        BluetoothLEAdvertisementPublisher as _BluetoothLEAdvertisementPublisher,
-        BluetoothLEAdvertisementWatcher as _BluetoothLEAdvertisementWatcher,
-        BluetoothLEManufacturerData as _BluetoothLEManufacturerData,
-    )
-    from winrt.windows.storage.streams import DataWriter as _DataWriter
+    from ble_compat import patch_droid_connection_for_macos
+
+    patch_droid_connection_for_macos()
 
     BleakScanner = _BleakScanner
     BeaconDeviceTypes = _BeaconDeviceTypes
@@ -154,11 +126,6 @@ def _import_ble_libs():
     int_to_hex = _int_to_hex
     DroidScriptEngine = _DroidScriptEngine
     DroidScripts = _DroidScripts
-    BluetoothLEAdvertisement = _BluetoothLEAdvertisement
-    BluetoothLEAdvertisementPublisher = _BluetoothLEAdvertisementPublisher
-    BluetoothLEAdvertisementWatcher = _BluetoothLEAdvertisementWatcher
-    BluetoothLEManufacturerData = _BluetoothLEManufacturerData
-    DataWriter = _DataWriter
 
 
 def _import_audio_libs():
@@ -273,20 +240,16 @@ def _drain_audio_backlog() -> int:
     return discarded
 
 
-def _resolve_wasapi_input_device():
-    """Same fix, same reasoning, as kyber_config_server.py's own copy of
-    this function -- confirmed via a real log from the owner's machine: with
-    no explicit device, sd.InputStream() resolves to the legacy MME host
-    API, and MME's mapping for this Bluetooth Hands-Free headset goes
-    stale ("no driver installed", MME error 6) after a couple of on/off
-    cycles, even though the same device stays valid on WASAPI (Windows'
-    modern audio API) the whole time. Explicitly resolving the WASAPI
-    input device avoids ever falling through to that flaky MME mapping in
-    the first place. Returns None (falls back to the previous ambiguous-
-    default behavior) if this system has no WASAPI host API at all."""
+def _resolve_input_device():
+    """Select the preferred host API's default input device: Core Audio on
+    macOS (falling back to None / system default if unavailable), or WASAPI on
+    Windows to avoid stale legacy MME mappings."""
+    target_api = "core audio" if sys.platform == "darwin" else ("wasapi" if sys.platform == "win32" else None)
+    if target_api is None:
+        return None
     try:
         for api in sd.query_hostapis():
-            if "wasapi" in api["name"].lower():
+            if target_api in api["name"].lower():
                 dev = api.get("default_input_device", -1)
                 if dev is not None and dev >= 0:
                     return dev
@@ -966,44 +929,25 @@ def encode_droid_identification_beacon(droid_paired: bool, affiliation_id: int, 
     return header + payload
 
 
-def build_advertisement(droid_paired: bool) -> BluetoothLEAdvertisement:
-    hex_payload = encode_droid_identification_beacon(droid_paired, TEST_AFFILIATION_ID, TEST_PERSONALITY_ID)
-    payload_bytes = bytes.fromhex(hex_payload)
-
-    writer = DataWriter()
-    writer.write_bytes(payload_bytes)
-    buffer = writer.detach_buffer()
-
-    manufacturer_data = BluetoothLEManufacturerData(DisneyBLEManufacturerId.DroidManufacturerId, buffer)
-
-    advertisement = BluetoothLEAdvertisement()
-    advertisement.manufacturer_data.append(manufacturer_data)
-    return advertisement
-
-
-def on_publisher_status_changed(sender, args):
-    print(f"[PUBLISHER]  status: {args.status.name}")
-
-
-def on_advertisement_received(sender, args):
-    # Only prints droid-relevant beacons now -- general scanning already
-    # proved itself thoroughly earlier (including the independent nRF
-    # Connect cross-check). Printing every random nearby device (phones,
-    # headphones, TVs, etc.) was drowning out the Whisper process's status
-    # lines in this test, with nothing new left to learn from seeing them.
-    for md in args.advertisement.manufacturer_data:
-        if md.company_id != DisneyBLEManufacturerId.DroidManufacturerId:
-            continue
-        data = bytes(md.data)
-        try:
-            decoded = decode_dbeacon(data.hex())
-            tag = "  <- our own broadcast" if (
-                TEST_AFFILIATION_ID == getattr(decoded, "affiliation_id", None)
-                and TEST_PERSONALITY_ID == getattr(decoded, "personality_id", None)
-            ) else "  <- a DIFFERENT droid!"
-            print(f"[WATCHER]  droid beacon: {decoded}{tag}")
-        except Exception as e:
-            print(f"[WATCHER]  company_id={md.company_id:#06x}  data={data.hex()}  (decode failed: {e})")
+def _on_beacon_detected(ble_device, adv_data):
+    """CoreBluetooth-compatible Beacon Relay watcher callback (via BleakScanner)."""
+    mfr = adv_data.manufacturer_data or {}
+    data = mfr.get(DisneyBLEManufacturerId.DroidManufacturerId)
+    if not data:
+        return
+    raw_bytes = bytes(data)
+    try:
+        decoded = decode_dbeacon(raw_bytes.hex())
+        tag = "  <- our own broadcast" if (
+            TEST_AFFILIATION_ID == getattr(decoded, "affiliation_id", None)
+            and TEST_PERSONALITY_ID == getattr(decoded, "personality_id", None)
+        ) else "  <- a DIFFERENT droid!"
+        print(f"[WATCHER]  droid beacon: {decoded}{tag}")
+    except Exception as e:
+        print(
+            f"[WATCHER]  company_id={DisneyBLEManufacturerId.DroidManufacturerId:#06x}  "
+            f"data={raw_bytes.hex()}  (decode failed: {e})"
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -2194,7 +2138,7 @@ async def discover_droid(mac: str | None = None):
                     if target and ble_device.address.upper() != target:
                         continue
                     print(f"Found a droid: {ble_device.address}")
-                    return DroidConnection(ble_device.address, mfr)
+                    return DroidConnection(ble_device, mfr)
             await asyncio.sleep(1)
     raise RuntimeError(f"No {label} found -- is it powered on and in range?")
 
@@ -2705,25 +2649,14 @@ async def _ble_main(emotion_queue, status_queue, keyword_queue):
                                         # immediately on boot -- see
                                         # RECONNECT_SETTLE_SECONDS below
 
-    publisher = None
     watcher = None
 
     if BEACON_RELAY_ENABLED:
-        advertisement = build_advertisement(droid_paired=True)
-
-        publisher = BluetoothLEAdvertisementPublisher(advertisement)
-        publisher.add_status_changed(on_publisher_status_changed)
-
-        watcher = BluetoothLEAdvertisementWatcher()
-        watcher.add_received(on_advertisement_received)
-
-        print("Starting publisher (broadcasting droid's presence)...")
-        publisher.start()
-
+        print("[BEACON] macOS CoreBluetooth does not support custom manufacturer-data BLE advertising; running Beacon Relay in scan-only mode.")
+        watcher = BleakScanner(detection_callback=_on_beacon_detected)
         print("Starting watcher (scanning for nearby beacons)...")
-        watcher.start()
-
-        print("\n[BLE PROCESS] Everything running: connected + broadcasting + scanning.")
+        await watcher.start()
+        print("\n[BLE PROCESS] Everything running: connected + beacon scanning (scan-only on macOS).")
     else:
         print("\n[BLE PROCESS] Beacon Relay disabled (BEACON_RELAY_ENABLED=false) -- connected only.")
 
@@ -2874,8 +2807,18 @@ async def _ble_main(emotion_queue, status_queue, keyword_queue):
                     droid_ref[0] = None  # status-server handlers now report
                                          # "droid not connected" instead of
                                          # trying a GATT write on a dead link
+                    if watcher is not None:
+                        try:
+                            await watcher.stop()
+                        except Exception:
+                            pass
                     droid = await _reconnect_droid(droid, DROID_MAC or None)
                     droid_ref[0] = droid
+                    if watcher is not None:
+                        try:
+                            await watcher.start()
+                        except Exception as e:
+                            print(f"[BEACON] Failed to restart watcher after reconnect: {e}", flush=True)
                     last_reconnect_time = time.time()
                     with status_lock:
                         status_ref["connected"] = True
@@ -2886,14 +2829,25 @@ async def _ble_main(emotion_queue, status_queue, keyword_queue):
         with status_lock:
             status_ref["connected"] = False
         if watcher is not None:
-            watcher.stop()
-        if publisher is not None:
-            publisher.stop()
+            try:
+                await watcher.stop()
+            except Exception:
+                pass
         await droid.disconnect()
         print("[BLE PROCESS] Stopped cleanly.")
 
 
+def _install_sigterm_handler():
+    def _handle_sigterm(signum, frame):
+        raise KeyboardInterrupt()
+    try:
+        signal.signal(signal.SIGTERM, _handle_sigterm)
+    except Exception:
+        pass
+
+
 def run_ble_process(emotion_queue, status_queue, keyword_queue):
+    _install_sigterm_handler()
     _import_ble_libs()
     try:
         asyncio.run(_ble_main(emotion_queue, status_queue, keyword_queue))
@@ -3224,13 +3178,12 @@ def _whisper_main(emotion_queue, status_queue, keyword_queue, model):
                 sd._initialize()
             except Exception as e:
                 print(f"[MIC] Could not refresh audio device list: {e}", flush=True)
-        device = _resolve_wasapi_input_device()
-        # auto_convert=True -- explicit WASAPI targeting exposed a real
-        # crash: unlike the legacy MME path it replaced, WASAPI doesn't
-        # silently resample a requested rate that doesn't match a device's
-        # native one, it just raises "Invalid sample rate". This tells it
-        # to do the conversion anyway, same as MME always did.
-        extra_settings = sd.WasapiSettings(auto_convert=True) if device is not None else None
+        device = _resolve_input_device()
+        extra_settings = (
+            sd.WasapiSettings(auto_convert=True)
+            if (sys.platform == "win32" and device is not None and hasattr(sd, "WasapiSettings"))
+            else None
+        )
         s = sd.InputStream(device=device, samplerate=SAMPLE_RATE, channels=1, dtype='int16',
                             blocksize=BLOCK_SIZE, callback=audio_callback,
                             extra_settings=extra_settings)
@@ -3412,6 +3365,7 @@ def _whisper_main(emotion_queue, status_queue, keyword_queue, model):
 
 
 def run_whisper_process(emotion_queue, status_queue, keyword_queue):
+    _install_sigterm_handler()
     print("[WHISPER PROCESS] Starting up...")
     _import_audio_libs()
     model = load_whisper_model()
@@ -3434,6 +3388,7 @@ def run_whisper_process(emotion_queue, status_queue, keyword_queue):
 # ---------------------------------------------------------------------------
 
 def main():
+    _install_sigterm_handler()
     emotion_queue = multiprocessing.Queue()
     status_queue = multiprocessing.Queue()
     keyword_queue = multiprocessing.Queue()

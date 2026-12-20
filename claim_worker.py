@@ -3,24 +3,15 @@ claim_worker.py -- scans for nearby droids and reports every one it finds,
 as a genuinely separate process from kyber_config_server.py.
 
 Why a separate SCRIPT, not just multiprocessing.Process from within the
-Mainframe server: on Windows, multiprocessing's "spawn" method re-imports
-the entire parent module in the child process before calling the target
-function -- meaning if this worker were defined inside kyber_config_server.py,
-the spawned process would still import that file's top-level sounddevice/
-numpy (needed there for Mic Check), reproducing the exact "Thread configured
-for Windows GUI" conflict kyber_core.py's two-process split was built to
-avoid. A truly separate script, launched via subprocess.Popen, never
-imports kyber_config_server.py at all -- so there's nothing for bleak/winrt
-to conflict with in this process.
+Mainframe server: keeping bleak/CoreBluetooth out of kyber_config_server.py's
+own process avoids mixing native Bluetooth delegates with sounddevice/PortAudio
+and Python's HTTP server. A truly separate script, launched via subprocess.Popen,
+never imports kyber_config_server.py at all.
 
 Scope: SCAN ONLY -- lists every distinct droid seen during the full
-discovery window, does NOT connect to any of them. Matches Pi's real
-droid_scan() (scans the whole window, collects every match into a dict
-keyed by address, never stops early) -- this used to stop and connect on
-the first match, which is exactly why the picker never showed more than
-one result: there was never anything to pick from. Connecting to a
-specific chosen droid is claim_connect_worker.py's job now, triggered
-separately once the user picks one from the list.
+discovery window, does NOT connect to any of them. Note: on macOS CoreBluetooth,
+`ble_device.address` is a stable per-Mac CoreBluetooth peripheral UUID rather
+than a raw Bluetooth MAC address.
 
 Writes its result to claim_result.json in the same folder, which
 kyber_config_server.py polls from its /setup/claim_status endpoint.
@@ -38,6 +29,7 @@ import traceback
 from bleak import BleakScanner
 from droiddepot.protocol import DisneyBLEManufacturerId
 
+from ble_compat import format_ble_error
 from config import PROJECT_DIR
 
 RESULT_PATH = os.path.join(PROJECT_DIR, "claim_result.json")
@@ -63,7 +55,8 @@ async def scan_for_droids():
             for addr, (ble_device, adv_data) in devices.items():
                 mfr = adv_data.manufacturer_data or {}
                 if DisneyBLEManufacturerId.DroidManufacturerId in mfr:
-                    found[addr.upper()] = addr.upper()
+                    key = ble_device.address.upper()
+                    found[key] = key
             await asyncio.sleep(1)
     return list(found.keys())
 
@@ -90,7 +83,7 @@ async def main():
         # would let the scan die without ever writing a result.
         print("[CLAIM] Exception during scan:", flush=True)
         traceback.print_exc()
-        write_result("not_found", error=str(e))
+        write_result("not_found", error=format_ble_error(e))
 
 
 if __name__ == "__main__":

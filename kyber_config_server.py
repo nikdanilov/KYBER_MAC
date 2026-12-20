@@ -1,5 +1,5 @@
 """
-kyber_config_server.py -- the real local Mainframe server for KYBER PC's
+kyber_config_server.py -- the real local Mainframe server for KYBER Mac's
 onboarding wizard. Standalone and self-contained: runs before
 kyber_core.py's main loop ever starts, the same way Pi's onboarding
 happens before kyber.service takes over -- so this does its own simple mic
@@ -232,25 +232,16 @@ def _mic_level_callback(indata, frames, time_info, status):
         _latest_rms = rms
 
 
-def _resolve_wasapi_input_device():
-    """The actual root cause, confirmed from a real log: with no explicit
-    device given, sd.InputStream() resolves to whatever the ambiguous
-    system default is -- which on this machine is the legacy MME host API.
-    MME is Windows' old compatibility layer, and its mapping for a
-    Bluetooth Hands-Free device is well known to go stale after the device
-    cycles a couple of times -- exactly the "no driver installed" [MME
-    error 6] seen after a few off/on/Recheck cycles. The same physical
-    device is right there on WASAPI (Windows' modern audio API, no legacy
-    Bluetooth compatibility-shim fragility) the entire time. This resolves
-    the WASAPI host API's own default input device explicitly, so opening
-    a stream never falls through to the flaky MME mapping in the first
-    place. Returns None (meaning: fall back to the plain default) if this
-    system has no WASAPI host API at all, or something else goes wrong --
-    should never happen on a real Windows install, but this shouldn't be
-    the thing that leaves Mic Check dead if it somehow does."""
+def _resolve_input_device():
+    """Select the preferred host API's default input device: Core Audio on
+    macOS (falling back to None / system default if unavailable), or WASAPI on
+    Windows to avoid legacy MME Bluetooth headset mapping issues."""
+    target_api = "core audio" if sys.platform == "darwin" else ("wasapi" if sys.platform == "win32" else None)
+    if target_api is None:
+        return None
     try:
         for api in sd.query_hostapis():
-            if "wasapi" in api["name"].lower():
+            if target_api in api["name"].lower():
                 dev = api.get("default_input_device", -1)
                 if dev is not None and dev >= 0:
                     return dev
@@ -265,20 +256,7 @@ def start_mic_level_stream(refresh_devices: bool = False):
     visit.
 
     refresh_devices forces PortAudio to re-scan its device list first --
-    needed for the case where the mic wasn't connected/paired at all yet
-    the first time this was called (nothing to find until the list is
-    actually re-scanned). Not used on the very first call, only retries.
-    terminate() and initialize() are now handled as two separate steps,
-    not one try block -- a failed terminate() (e.g. it was never
-    successfully initialized to begin with) used to skip initialize() too,
-    leaving PortAudio in a fully broken state for every call after.
-
-    auto_convert=True (WasapiSettings) is the actual fix for a real crash:
-    switching to an explicit WASAPI device exposed that WASAPI, unlike the
-    MME path it replaced, does NOT silently resample a mismatched rate --
-    it just raises 'Invalid sample rate' outright. MME was quietly
-    resampling this the entire time; this tells WASAPI to do the same
-    thing on purpose instead of depending on MME's legacy behavior."""
+    needed when a mic wasn't connected yet on the first call."""
     if refresh_devices:
         try:
             sd._terminate()
@@ -289,27 +267,21 @@ def start_mic_level_stream(refresh_devices: bool = False):
         except Exception as e:
             print(f"[MIC] Could not refresh audio device list: {e}", flush=True)
 
-    device = _resolve_wasapi_input_device()
+    device = _resolve_input_device()
     try:
         name = sd.query_devices(device)["name"] if device is not None else sd.query_devices(kind="input")["name"]
     except Exception:
         name = "unknown"
-    # Logs the rate this code is actually requesting, not an unrelated
-    # device-metadata field -- printing the device's own "default"
-    # sample rate here (a WASAPI device's native rate can differ from
-    # its MME counterpart's, and neither one is what we ask for) is
-    # exactly what made the previous log line read as a changed request
-    # when nothing about SAMPLE_RATE had actually changed.
-    print(f"[MIC] Using input device: {name!r}, requesting {SAMPLE_RATE} Hz "
-          f"({'WASAPI' if device is not None else 'system default'})", flush=True)
+    api_label = "Core Audio" if (sys.platform == "darwin" and device is not None) else ("WASAPI" if (sys.platform == "win32" and device is not None) else "system default")
+    print(f"[MIC] Using input device: {name!r}, requesting {SAMPLE_RATE} Hz ({api_label})", flush=True)
 
-    extra_settings = sd.WasapiSettings(auto_convert=True) if device is not None else None
+    extra_settings = (
+        sd.WasapiSettings(auto_convert=True)
+        if (sys.platform == "win32" and device is not None and hasattr(sd, "WasapiSettings"))
+        else None
+    )
     stream = sd.InputStream(
-        device=device,  # explicit WASAPI device when available -- see
-                         # _resolve_wasapi_input_device() above for why
-                         # this matters. None falls back to the previous
-                         # (ambiguous-default) behavior if WASAPI genuinely
-                         # isn't available on this system.
+        device=device,
         samplerate=SAMPLE_RATE, channels=1, dtype="int16",
         blocksize=BLOCK_SIZE, callback=_mic_level_callback,
         extra_settings=extra_settings,
@@ -1633,7 +1605,7 @@ BLUETOOTH_HTML = """<!DOCTYPE html>
   .bt-avatar svg {{ width: 100%; height: 100%; }}
   .bt-info {{ flex: 1; min-width: 0; }}
   .bt-name {{ font-size: 13px; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
-  .bt-mac {{ font-size: 11px; color: var(--muted); font-family: var(--font-mono); margin-top: 2px; }}
+  .bt-mac {{ font-size: 11px; color: var(--muted); font-family: var(--font-mono); margin-top: 2px; word-break: break-all; }}
   .bt-state {{ font-size: 11px; font-weight: 700; letter-spacing: 0.03em; flex-shrink: 0; }}
   .bt-state.connected {{ color: var(--success); }}
   .bt-state.disconnected {{ color: var(--muted); }}
@@ -1700,10 +1672,9 @@ setInterval(refreshDroidStatus, 3000);
 
 def render_bluetooth_page() -> str:
     # Read-only status display, not Pi's full scan/pair/forget manager --
-    # Windows already owns device pairing, and the droid connection itself
-    # is a direct bleak GATT link kyber_core.py owns, not something paired
-    # through Windows' own Bluetooth settings. This is here specifically
-    # because the droid never shows up in Windows' Bluetooth page at all.
+    # macOS owns Bluetooth pairing; the droid connection itself is a direct
+    # bleak/CoreBluetooth GATT link kyber_core.py owns, not something paired
+    # through macOS System Settings -> Bluetooth.
     #
     # chassis_icons_json embeds the same real per-model SVGs the Mic Check
     # page already uses (CHASSIS_ICON_MAP) -- replaces the generic
@@ -2457,7 +2428,7 @@ CLAIM_HTML = """<!DOCTYPE html>
   .bt-dot {{ width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: var(--muted); }}
   .bt-info {{ flex: 1; min-width: 0; }}
   .bt-name {{ font-size: 13px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
-  .bt-mac {{ font-size: 11px; color: var(--muted); margin-top: 2px; font-family: var(--font-mono); }}
+  .bt-mac {{ font-size: 11px; color: var(--muted); margin-top: 2px; font-family: var(--font-mono); word-break: break-all; }}
   .bt-actions {{ display: flex; gap: 6px; flex-shrink: 0; }}
   .btn-scan {{ background: transparent; color: var(--blue); border: 1px solid var(--blue); border-radius: 8px; padding: 5px 14px; font-family: var(--font-head); font-size: 11px; font-weight: 600; cursor: pointer; transition: all 0.2s; }}
   .btn-scan:hover {{ background: rgba(0,168,255,0.1); }}
@@ -2687,7 +2658,7 @@ MIC_CHECK_HTML = """<!DOCTYPE html>
       </div>
       <div class="register-label" id="registerLabel">Waiting to hear you...</div>
       <div id="blockedNote" class="mic-blocked-note" style="display:none;">
-        No microphone detected. Check your Windows Sound settings, then click Recheck below.
+        No microphone detected. Check your macOS Sound & Privacy → Microphone settings, then click Recheck below.
       </div>
     </div>
   </div>
@@ -4432,7 +4403,7 @@ def main():
             mic_stream = None
 
     server = ThreadingHTTPServer(("0.0.0.0", PORT), MainframeHandler)
-    print(f"KYBER Mainframe (PC) running at http://{socket.gethostname()}.local:{PORT}")
+    print(f"KYBER Mainframe (Mac) running at http://127.0.0.1:{PORT}")
     print(f"Open http://localhost:{PORT}/setup/mic in a browser.")
     try:
         server.serve_forever()

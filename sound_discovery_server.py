@@ -1,5 +1,5 @@
 """
-sound_discovery_server.py -- PC's real-time sound discovery/mapping tool,
+sound_discovery_server.py -- KYBER Mac's real-time sound discovery/mapping tool,
 launched on demand from kyber_config_server.py's /open_mapper route (same
 launch pattern Pi uses via start_sound_mapper()). Proxies sound playback
 through kyber_core.py's own status server (port 5010) -- the brain keeps

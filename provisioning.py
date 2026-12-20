@@ -1,21 +1,20 @@
 """
-provisioning.py -- KYBER PC's first-run "Core Upgrade" orchestrator.
+provisioning.py -- KYBER Mac's first-run "Core Upgrade" orchestrator.
 
 This is the engine behind the /setup/provision screen. On first run (before the
-onboarding wizard) it fetches everything heavy that the small installer left
-out, into a self-contained `runtime\\` folder next to the app, and reports live
+onboarding wizard) it fetches everything heavy that the app bundle leaves out,
+into a self-contained `runtime/` folder inside PROJECT_DIR, and reports live
 per-component status the page polls:
 
-  * Logic Cores            -> Ollama runtime  (download + unzip the portable pkg)
+  * Logic Cores            -> Ollama runtime  (download + extract macOS tgz)
   * Language Databanks     -> Qwen3 model     (ollama pull, with live % from the
                                                pull stream)
   * Audio Decryption
     Protocols              -> faster-whisper "small" (HuggingFace fetch)
 
 Design notes:
-  - Everything lives under PROJECT_DIR\\runtime (see config.PROJECT_DIR, which is
-    the exe's folder once frozen). Nothing is scattered into the Windows user
-    profile, so an uninstall that removes the app folder removes all of it.
+  - Everything lives under PROJECT_DIR/runtime (see config.PROJECT_DIR, which is
+    ~/Library/Application Support/KYBER once bundled as KYBER.app).
   - KYBER supervises Ollama itself: we start the bundled `ollama serve` (pointed
     at our own model store via OLLAMA_MODELS) rather than assuming a system-wide
     install. configure_env() + ensure_ollama_running() are reused by tray_shell
@@ -33,11 +32,12 @@ repo below). The tier is auto-detected once on first run (config.ensure_tier).
 import glob
 import json
 import os
+import signal
 import subprocess
 import sys
+import tarfile
 import threading
 import time
-import zipfile
 
 import requests
 
@@ -52,14 +52,14 @@ from config import PROJECT_DIR, update_env_values, active_ollama_model, ensure_t
 WHISPER_REPO = "Systran/faster-whisper-small"      # faster-whisper "small" (all tiers)
 OLLAMA_HOST = "127.0.0.1:11434"                    # == kyber_core's Ollama host
 
-# Pinned for reproducible beta installs -- every tester gets this exact runtime.
-# Confirmed working on RandallPC (ollama.exe --version -> 0.31.2). Set to
-# "latest" to instead resolve the newest Windows build from GitHub at run time.
+# Pinned for reproducible beta installs -- every user gets this exact runtime.
+# Confirmed available on GitHub Releases as ollama-darwin.tgz (universal macOS
+# build). Set to "latest" to resolve the newest macOS build from GitHub at run time.
 OLLAMA_VERSION = "0.31.2"
-OLLAMA_ZIP_ASSET = "ollama-windows-amd64.zip"
+OLLAMA_ARCHIVE_ASSET = "ollama-darwin.tgz"
 
 # ---------------------------------------------------------------------------
-# Where it all lives (self-contained, next to the exe)
+# Where it all lives (self-contained under PROJECT_DIR/runtime)
 # ---------------------------------------------------------------------------
 
 RUNTIME_DIR = os.path.join(PROJECT_DIR, "runtime")
@@ -67,16 +67,13 @@ OLLAMA_DIR = os.path.join(RUNTIME_DIR, "ollama")            # extracted runtime
 OLLAMA_MODELS_DIR = os.path.join(RUNTIME_DIR, "models", "ollama")
 WHISPER_DIR = os.path.join(RUNTIME_DIR, "models", "whisper")  # HF cache home
 
-# Windows: don't pop console windows for the ollama subprocess.
-_CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-
-# Overall-progress weights (roughly by download size: ~1.8GB / ~2.5GB / ~0.46GB).
-_WEIGHTS = {"logic": 0.38, "lang": 0.52, "audio": 0.10}
+# Overall-progress weights (roughly by download size on macOS).
+_WEIGHTS = {"logic": 0.30, "lang": 0.58, "audio": 0.12}
 
 
 def configure_env():
     """Point Ollama and HuggingFace at our self-contained runtime folder, and put
-    the bundled ollama.exe on PATH. Must run before anything talks to either.
+    the bundled ollama binary on PATH. Must run before anything talks to either.
     Reused by tray_shell so kyber_core's own whisper/Ollama use the same store."""
     os.makedirs(OLLAMA_MODELS_DIR, exist_ok=True)
     os.makedirs(WHISPER_DIR, exist_ok=True)
@@ -85,21 +82,27 @@ def configure_env():
     os.environ["HF_HOME"] = WHISPER_DIR
     os.environ["HUGGINGFACE_HUB_CACHE"] = os.path.join(WHISPER_DIR, "hub")
     # let faster-whisper/HF work fully offline once files are present, and skip
-    # the tqdm progress bar entirely (it writes to stderr, which is None in a
-    # windowed frozen build -- the "'NoneType' has no attribute 'write'" crash)
+    # the tqdm progress bar entirely (it writes to stderr, which may be None in a
+    # windowed frozen app bundle)
     os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
     os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
-    exe_dir = os.path.dirname(find_ollama_exe() or os.path.join(OLLAMA_DIR, "ollama.exe"))
+    exe_dir = os.path.dirname(find_ollama_exe() or os.path.join(OLLAMA_DIR, "ollama"))
     if exe_dir and exe_dir not in os.environ.get("PATH", ""):
         os.environ["PATH"] = exe_dir + os.pathsep + os.environ.get("PATH", "")
 
 
 def find_ollama_exe():
-    """Locate ollama.exe inside the extracted runtime (root or a subfolder)."""
-    direct = os.path.join(OLLAMA_DIR, "ollama.exe")
-    if os.path.exists(direct):
-        return direct
-    hits = glob.glob(os.path.join(OLLAMA_DIR, "**", "ollama.exe"), recursive=True)
+    """Locate the ollama executable inside the extracted runtime."""
+    for candidate in (
+        os.path.join(OLLAMA_DIR, "ollama"),
+        os.path.join(OLLAMA_DIR, "bin", "ollama"),
+    ):
+        if os.path.isfile(candidate):
+            return candidate
+    hits = [
+        p for p in glob.glob(os.path.join(OLLAMA_DIR, "**", "ollama"), recursive=True)
+        if os.path.isfile(p)
+    ]
     return hits[0] if hits else None
 
 
@@ -208,12 +211,12 @@ def ensure_ollama_running(timeout=40):
         [exe, "serve"],
         cwd=os.path.dirname(exe),
         env=os.environ.copy(),
-        creationflags=_CREATE_NO_WINDOW,
+        start_new_session=True,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
-    # Record the PID so another process (e.g. the tray on quit) can stop it even
-    # though its own _ollama_proc global is None -- this is the lingering-Ollama fix.
+    # Record the PID so another process (e.g. the menu bar app on quit) can stop
+    # it even though its own _ollama_proc global is None.
     _write_ollama_pid(_ollama_proc.pid)
     deadline = time.time() + timeout
     while time.time() < deadline:
@@ -223,58 +226,87 @@ def ensure_ollama_running(timeout=40):
     raise RuntimeError("Ollama server did not come up in time")
 
 
+def _pid_looks_like_ollama(pid: int) -> bool:
+    """Guard against recycled PIDs before signaling a PID loaded from disk."""
+    try:
+        res = subprocess.run(
+            ["ps", "-p", str(pid), "-o", "comm="],
+            capture_output=True, text=True, timeout=3,
+        )
+        return "ollama" in (res.stdout or "").lower()
+    except Exception:
+        return False
+
+
 def stop_ollama():
     """Stop the ollama server (called by tray_shell on exit).
 
-    Kills the whole process TREE, not just ollama.exe: loading a model spawns a
-    runner child that holds GPU memory and locks the runtime DLLs, and a plain
-    terminate() on Windows leaves that child orphaned (which then blocks the next
-    rebuild / data wipe). taskkill /T takes the child down too.
+    Signals the whole process GROUP on macOS/POSIX: loading a model spawns a
+    runner child that holds unified memory, and killing only the parent can
+    leave the runner orphaned.
 
     Cross-process: if this process didn't start Ollama itself (_ollama_proc is
     None -- e.g. the Mainframe launched it during setup), fall back to the PID
-    recorded in the shared pid file. The IMAGENAME filter guards against a
-    recycled PID -- we only kill it if it's actually still ollama.exe."""
+    recorded in the shared pid file and verify via `ps` that it is still Ollama."""
     global _ollama_proc
     pid = None
+    owned = False
     if _ollama_proc is not None and _ollama_proc.poll() is None:
         pid = _ollama_proc.pid
+        owned = True
     if pid is None:
         pid = _read_ollama_pid()
-    if pid is not None:
+    if pid is not None and (owned or _pid_looks_like_ollama(pid)):
         try:
-            if os.name == "nt":
-                subprocess.run(
-                    ["taskkill", "/F", "/T",
-                     "/FI", f"PID eq {pid}",
-                     "/FI", "IMAGENAME eq ollama.exe"],
-                    creationflags=_CREATE_NO_WINDOW,
-                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                )
+            pgid = os.getpgid(pid)
+            os.killpg(pgid, signal.SIGTERM)
+            deadline = time.time() + 3.0
+            while time.time() < deadline:
+                try:
+                    os.kill(pid, 0)
+                except ProcessLookupError:
+                    break
+                time.sleep(0.1)
             else:
-                import signal
-                os.kill(pid, signal.SIGTERM)
-        except Exception:
+                os.killpg(pgid, signal.SIGKILL)
+        except ProcessLookupError:
             pass
+        except Exception:
+            try:
+                os.kill(pid, signal.SIGTERM)
+            except Exception:
+                pass
     _ollama_proc = None
     _clear_ollama_pid()
 
 
 # ---------------------------------------------------------------------------
-# Step 1 -- Logic Cores: download + unzip the Ollama runtime
+# Step 1 -- Logic Cores: download + extract the macOS Ollama runtime
 # ---------------------------------------------------------------------------
 
-def _resolve_ollama_zip_url():
+def _resolve_ollama_archive_url():
     if OLLAMA_VERSION.lower() != "latest":
         return (f"https://github.com/ollama/ollama/releases/download/"
-                f"v{OLLAMA_VERSION}/{OLLAMA_ZIP_ASSET}")
-    # resolve the newest Windows build's asset URL from the GitHub API
+                f"v{OLLAMA_VERSION}/{OLLAMA_ARCHIVE_ASSET}")
+    # resolve the newest macOS build's asset URL from the GitHub API
     r = requests.get("https://api.github.com/repos/ollama/ollama/releases/latest", timeout=20)
     r.raise_for_status()
     for asset in r.json().get("assets", []):
-        if asset.get("name") == OLLAMA_ZIP_ASSET:
+        if asset.get("name") == OLLAMA_ARCHIVE_ASSET:
             return asset["browser_download_url"]
-    raise RuntimeError(f"Could not find {OLLAMA_ZIP_ASSET} in the latest Ollama release")
+    raise RuntimeError(f"Could not find {OLLAMA_ARCHIVE_ASSET} in the latest Ollama release")
+
+
+def _safe_extract_tar_member(tf: tarfile.TarFile, member: tarfile.TarInfo, dest_dir: str) -> None:
+    """Safely extract a single tar member inside dest_dir without path traversal."""
+    dest_real = os.path.realpath(dest_dir)
+    target_path = os.path.realpath(os.path.join(dest_dir, member.name))
+    if not (target_path == dest_real or target_path.startswith(dest_real + os.sep)):
+        raise RuntimeError(f"Refusing to extract unsafe tar path: {member.name}")
+    if sys.version_info >= (3, 12):
+        tf.extract(member, dest_dir, filter="tar")
+    else:
+        tf.extract(member, dest_dir)
 
 
 def _step_logic():
@@ -284,41 +316,46 @@ def _step_logic():
 
     _set("logic", state="going", pct=0, activity="Locating runtime…")
     os.makedirs(OLLAMA_DIR, exist_ok=True)
-    url = _resolve_ollama_zip_url()
-    zip_path = os.path.join(RUNTIME_DIR, "_ollama_download.zip")
+    url = _resolve_ollama_archive_url()
+    tgz_path = os.path.join(RUNTIME_DIR, "_ollama_download.tgz")
 
-    # download (this is the ~1.8 GB bulk -> drives the % for this row)
+    # download (drives the % for this row)
     with requests.get(url, stream=True, timeout=60) as resp:
         resp.raise_for_status()
         total = int(resp.headers.get("Content-Length", 0))
         got = 0
         _set("logic", activity="Fetching runtime…")
-        with open(zip_path, "wb") as f:
+        with open(tgz_path, "wb") as f:
             for chunk in resp.iter_content(chunk_size=1024 * 512):
                 if not chunk:
                     continue
                 f.write(chunk)
                 got += len(chunk)
                 if total:
-                    _set("logic", pct=int(got / total * 95))  # leave 5% for unzip
+                    _set("logic", pct=int(got / total * 90))  # leave 10% for extract
 
-    # extract (fast; shows real filenames as activity)
-    with zipfile.ZipFile(zip_path) as z:
-        names = z.namelist()
-        for i, name in enumerate(names):
-            z.extract(name, OLLAMA_DIR)
-            leaf = os.path.basename(name) or name
-            if leaf.lower().endswith((".dll", ".exe")):
+    # extract (preserves permissions & symlinks inside ollama-darwin.tgz)
+    with tarfile.open(tgz_path, "r:gz") as tf:
+        members = tf.getmembers()
+        for i, member in enumerate(members):
+            _safe_extract_tar_member(tf, member, OLLAMA_DIR)
+            leaf = os.path.basename(member.name) or member.name
+            if leaf == "ollama" or leaf.lower().endswith((".dylib", ".so", ".metallib")):
                 _set("logic", activity=f"Extracting {leaf}")
-            _set("logic", pct=95 + int((i + 1) / max(1, len(names)) * 5))
+            _set("logic", pct=90 + int((i + 1) / max(1, len(members)) * 10))
 
     try:
-        os.remove(zip_path)
+        os.remove(tgz_path)
     except OSError:
         pass
 
-    if not find_ollama_exe():
-        raise RuntimeError("ollama.exe not found after extraction")
+    exe = find_ollama_exe()
+    if not exe:
+        raise RuntimeError("ollama binary not found after extraction")
+    try:
+        os.chmod(exe, os.stat(exe).st_mode | 0o755)
+    except OSError:
+        pass
     _set("logic", state="done", pct=100, activity="Complete")
 
 
